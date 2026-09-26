@@ -1,4 +1,22 @@
+from datetime import datetime
+from pathlib import Path
+import re
+
 from study_guide import generate_study_guide
+
+
+def save_study_guide(topic, guide):
+    safe_topic = re.sub(r"[^\w-]+", "_", topic.strip().lower()).strip("_")
+    if not safe_topic:
+        safe_topic = "notes"
+
+    guides_folder = Path("guides")
+    guides_folder.mkdir(exist_ok=True)
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    file_path = guides_folder / f"{safe_topic}_{timestamp}.txt"
+    file_path.write_text(guide, encoding="utf-8")
+    return file_path
 
 
 def main():
@@ -26,6 +44,9 @@ def main():
     study_guide = generate_study_guide(topic, notes)
     print()
     print(study_guide)
+
+    saved_path = save_study_guide(topic, study_guide)
+    print(f"\nSaved to: {saved_path}")
 
 
 if __name__ == "__main__":
