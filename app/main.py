@@ -2,7 +2,16 @@ from study_guide import generate_study_guide
 
 
 def main():
-    notes = input("Paste your notes: ").strip()
+    print("Paste your notes below. Press Enter on an empty line when you're done:")
+
+    note_lines = []
+    while True:
+        line = input()
+        if not line.strip():
+            break
+        note_lines.append(line)
+
+    notes = " ".join(note_lines).strip()
 
     if not notes:
         print("Please enter some notes.")
