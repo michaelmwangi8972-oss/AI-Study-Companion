@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 
 from document_reader import extract_document_text
+from quiz_generator import run_quiz
 from study_guide import generate_study_guide
 
 
@@ -62,6 +63,10 @@ def main():
 
     saved_path = save_study_guide(topic, study_guide)
     print(f"\nSaved to: {saved_path}")
+
+    take_quiz = input("\nWould you like a five-question multiple-choice quiz? (y/n): ").strip().lower()
+    if take_quiz == "y":
+        run_quiz(notes)
 
 
 if __name__ == "__main__":

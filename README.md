@@ -17,6 +17,6 @@ py -m venv .venv
 .\.venv\Scripts\python.exe app\main.py
 ```
 
-Enter a topic. Then provide a `.docx` or text-based `.pdf` path, or press Enter to paste notes. Guides are saved under `guides/`.
+Enter a topic. Then provide a `.docx` or text-based `.pdf` path, or press Enter to paste notes. Guides are saved under `guides/`; you can also take a five-question multiple-choice quiz from the notes.
 
 Scanned PDFs that contain only images need OCR, which is not included yet.
