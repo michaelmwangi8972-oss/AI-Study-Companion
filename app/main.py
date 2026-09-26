@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 
 from document_reader import extract_document_text
+from flashcard_generator import run_flashcards
 from quiz_generator import run_quiz
 from study_guide import generate_study_guide
 
@@ -67,6 +68,10 @@ def main():
     take_quiz = input("\nWould you like a five-question multiple-choice quiz? (y/n): ").strip().lower()
     if take_quiz == "y":
         run_quiz(notes)
+
+    take_flashcards = input("\nWould you like to review flashcards? (y/n): ").strip().lower()
+    if take_flashcards == "y":
+        run_flashcards(notes)
 
 
 if __name__ == "__main__":
