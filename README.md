@@ -1,5 +1,22 @@
 # AI Study Companion
 
-A Python app that turns study notes into a basic study guide.
+A Python app that turns pasted notes or text from a Word/PDF document into a basic study guide.
 
-Run it from the project folder with: `py app\main.py`
+## Setup (Windows PowerShell)
+
+Create the project's virtual environment and install its packages:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+## Run
+
+```powershell
+.\.venv\Scripts\python.exe app\main.py
+```
+
+Enter a topic. Then provide a `.docx` or text-based `.pdf` path, or press Enter to paste notes. Guides are saved under `guides/`.
+
+Scanned PDFs that contain only images need OCR, which is not included yet.

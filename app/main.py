@@ -2,6 +2,7 @@ from datetime import datetime
 from pathlib import Path
 import re
 
+from document_reader import extract_document_text
 from study_guide import generate_study_guide
 
 
@@ -19,9 +20,7 @@ def save_study_guide(topic, guide):
     return file_path
 
 
-def main():
-    topic = input("What topic are these notes about? ").strip()
-
+def collect_pasted_notes():
     print("Paste your notes below. Press Enter on an empty line when you're done:")
     note_lines = []
 
@@ -31,14 +30,30 @@ def main():
             break
         note_lines.append(line)
 
-    notes = " ".join(note_lines).strip()
+    return " ".join(note_lines).strip()
+
+
+def main():
+    topic = input("What topic are these notes about? ").strip()
+    source_path = input(
+        "Path to a .docx or .pdf file (or press Enter to paste notes): "
+    ).strip()
+
+    if source_path:
+        try:
+            notes = extract_document_text(source_path)
+        except (FileNotFoundError, ValueError) as error:
+            print(f"Could not read that document: {error}")
+            return
+    else:
+        notes = collect_pasted_notes()
 
     if not topic:
         print("Please enter a topic.")
         return
 
     if not notes:
-        print("Please enter some notes.")
+        print("No notes were found. Check the document or enter some notes.")
         return
 
     study_guide = generate_study_guide(topic, notes)
