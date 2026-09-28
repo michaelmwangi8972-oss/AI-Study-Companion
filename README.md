@@ -29,6 +29,6 @@ Start the local browser interface:
 .\.venv\Scripts\python.exe -m streamlit run app\web_app.py
 ```
 
-Enter a topic and paste notes or upload a `.docx` or text-based `.pdf`. The browser app displays a study guide, lets you download it, and can generate a five-question quiz. Flashcards are currently available from the command-line version.
+Enter a topic and paste notes or upload a `.docx` or text-based `.pdf`. The browser app displays a study guide, lets you download it, and can generate a five-question quiz or review flashcards.
 
 Scanned PDFs that contain only images need OCR, which is not included yet.

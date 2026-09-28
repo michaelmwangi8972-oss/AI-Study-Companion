@@ -5,6 +5,7 @@ from pathlib import Path
 import streamlit as st
 
 from document_reader import extract_document_text
+from flashcard_generator import generate_flashcards
 from quiz_generator import QUESTION_COUNT, generate_quiz_questions
 from study_guide import generate_study_guide
 
@@ -71,6 +72,59 @@ def create_quiz(notes):
                 )
 
 
+def review_flashcards(notes):
+    if st.button("Start flashcards"):
+        cards = generate_flashcards(notes)
+        if not cards:
+            st.session_state["flashcard_deck"] = None
+            st.warning("Add a few complete key points before making flashcards.")
+        else:
+            st.session_state["flashcard_deck"] = cards
+            st.session_state["flashcard_index"] = 0
+            st.session_state["flashcard_revealed"] = False
+            st.session_state["flashcards_remembered"] = 0
+            st.session_state["flashcards_reviewed"] = 0
+            st.session_state["flashcard_round"] = (
+                st.session_state.get("flashcard_round", 0) + 1
+            )
+
+    deck = st.session_state.get("flashcard_deck")
+    if not deck:
+        return
+
+    index = st.session_state["flashcard_index"]
+    if index >= len(deck):
+        st.success(
+            "Review complete! You remembered "
+            f"{st.session_state['flashcards_remembered']} of "
+            f"{st.session_state['flashcards_reviewed']} cards."
+        )
+        return
+
+    round_number = st.session_state["flashcard_round"]
+    card = deck[index]
+    st.markdown(f"**Card {index + 1}/{len(deck)}**")
+    st.write(f"**Front:** {card['front']}")
+
+    if not st.session_state["flashcard_revealed"]:
+        if st.button("Reveal answer", key=f"reveal_{round_number}_{index}"):
+            st.session_state["flashcard_revealed"] = True
+    else:
+        st.info(f"**Back:** {card['back']}")
+        remembered, not_remembered = st.columns(2)
+        if remembered.button("I remembered", key=f"remembered_{round_number}_{index}"):
+            st.session_state["flashcards_remembered"] += 1
+            st.session_state["flashcards_reviewed"] += 1
+            st.session_state["flashcard_index"] += 1
+            st.session_state["flashcard_revealed"] = False
+        if not_remembered.button(
+            "I didn't remember", key=f"not_remembered_{round_number}_{index}"
+        ):
+            st.session_state["flashcards_reviewed"] += 1
+            st.session_state["flashcard_index"] += 1
+            st.session_state["flashcard_revealed"] = False
+
+
 st.set_page_config(page_title="AI Study Companion", page_icon="📚")
 st.title("AI Study Companion")
 st.write("Turn your notes into a study guide and quiz yourself.")
@@ -132,3 +186,7 @@ if st.session_state.get("study_guide"):
     st.divider()
     st.subheader("Practice quiz")
     create_quiz(notes)
+
+    st.divider()
+    st.subheader("Flashcards")
+    review_flashcards(notes)
