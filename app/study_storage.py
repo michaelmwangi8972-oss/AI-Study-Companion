@@ -1,7 +1,7 @@
 """Save and retrieve study packs in a private, local SQLite database."""
 
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 
@@ -25,6 +25,17 @@ def initialize_library():
                 notes TEXT NOT NULL,
                 guide TEXT NOT NULL,
                 created_at TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS flashcard_reviews (
+                pack_id INTEGER NOT NULL,
+                card_key TEXT NOT NULL,
+                repetitions INTEGER NOT NULL DEFAULT 0,
+                interval_minutes INTEGER NOT NULL DEFAULT 0,
+                due_at TEXT NOT NULL,
+                PRIMARY KEY (pack_id, card_key),
+                FOREIGN KEY (pack_id) REFERENCES study_packs(id) ON DELETE CASCADE
             )"""
         )
 
@@ -53,3 +64,40 @@ def get_study_pack(pack_id):
             "SELECT * FROM study_packs WHERE id = ?", (pack_id,)
         ).fetchone()
         return dict(row) if row else None
+
+
+def get_flashcard_reviews(pack_id):
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT * FROM flashcard_reviews WHERE pack_id = ?", (pack_id,)
+        ).fetchall()
+        return {row["card_key"]: dict(row) for row in rows}
+
+
+def record_flashcard_review(pack_id, card_key, remembered):
+    now = datetime.now().astimezone()
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT repetitions, interval_minutes FROM flashcard_reviews "
+            "WHERE pack_id = ? AND card_key = ?",
+            (pack_id, card_key),
+        ).fetchone()
+        previous_repetitions = row["repetitions"] if row else 0
+        previous_interval = row["interval_minutes"] if row else 0
+        if remembered:
+            repetitions = previous_repetitions + 1
+            interval_minutes = 1440 if repetitions == 1 else min(previous_interval * 2, 43200)
+        else:
+            repetitions = 0
+            interval_minutes = 10
+        due_at = (now + timedelta(minutes=interval_minutes)).isoformat(timespec="minutes")
+        connection.execute(
+            """INSERT INTO flashcard_reviews
+               (pack_id, card_key, repetitions, interval_minutes, due_at)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(pack_id, card_key) DO UPDATE SET
+                 repetitions = excluded.repetitions,
+                 interval_minutes = excluded.interval_minutes,
+                 due_at = excluded.due_at""",
+            (pack_id, card_key, repetitions, interval_minutes, due_at),
+        )

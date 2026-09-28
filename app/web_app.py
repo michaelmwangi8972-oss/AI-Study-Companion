@@ -1,5 +1,7 @@
 import re
+import hashlib
 import tempfile
+from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
@@ -7,7 +9,14 @@ import streamlit as st
 from document_reader import extract_document_text
 from flashcard_generator import generate_flashcards
 from quiz_generator import QUESTION_COUNT, generate_quiz_questions
-from study_storage import get_study_pack, initialize_library, list_study_packs, save_study_pack
+from study_storage import (
+    get_flashcard_reviews,
+    get_study_pack,
+    initialize_library,
+    list_study_packs,
+    record_flashcard_review,
+    save_study_pack,
+)
 from study_guide import generate_study_guide
 
 
@@ -80,7 +89,19 @@ def review_flashcards(notes):
             st.session_state["flashcard_deck"] = None
             st.warning("Add a few complete key points before making flashcards.")
         else:
-            st.session_state["flashcard_deck"] = cards
+            pack_id = st.session_state.get("active_pack_id")
+            review_states = get_flashcard_reviews(pack_id) if pack_id else {}
+            now = datetime.now().astimezone()
+            due_cards = []
+            for card in cards:
+                card_key = hashlib.sha256(
+                    f"{card['front']}\0{card['back']}".encode("utf-8")
+                ).hexdigest()
+                card["review_key"] = card_key
+                state = review_states.get(card_key)
+                if state is None or datetime.fromisoformat(state["due_at"]) <= now:
+                    due_cards.append(card)
+            st.session_state["flashcard_deck"] = due_cards
             st.session_state["flashcard_index"] = 0
             st.session_state["flashcard_revealed"] = False
             st.session_state["flashcards_remembered"] = 0
@@ -90,7 +111,10 @@ def review_flashcards(notes):
             )
 
     deck = st.session_state.get("flashcard_deck")
+    if deck is None:
+        return
     if not deck:
+        st.success("You’re all caught up! Remembered cards will return when they’re due.")
         return
 
     index = st.session_state["flashcard_index"]
@@ -114,6 +138,9 @@ def review_flashcards(notes):
         st.info(f"**Back:** {card['back']}")
         remembered, not_remembered = st.columns(2)
         if remembered.button("I remembered", key=f"remembered_{round_number}_{index}"):
+            pack_id = st.session_state.get("active_pack_id")
+            if pack_id:
+                record_flashcard_review(pack_id, card["review_key"], True)
             st.session_state["flashcards_remembered"] += 1
             st.session_state["flashcards_reviewed"] += 1
             st.session_state["flashcard_index"] += 1
@@ -121,6 +148,9 @@ def review_flashcards(notes):
         if not_remembered.button(
             "I didn't remember", key=f"not_remembered_{round_number}_{index}"
         ):
+            pack_id = st.session_state.get("active_pack_id")
+            if pack_id:
+                record_flashcard_review(pack_id, card["review_key"], False)
             st.session_state["flashcards_reviewed"] += 1
             st.session_state["flashcard_index"] += 1
             st.session_state["flashcard_revealed"] = False
@@ -192,7 +222,7 @@ def show_study_materials():
         create_quiz(notes)
 
     with flashcard_tab:
-        st.write("Review the key points one card at a time.")
+        st.write("Missed cards return in 10 minutes. Remembered cards return tomorrow, then at longer intervals.")
         review_flashcards(notes)
 
 
