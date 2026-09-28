@@ -29,6 +29,6 @@ Start the local browser interface:
 .\.venv\Scripts\python.exe -m streamlit run app\web_app.py
 ```
 
-Enter a topic and paste notes or upload a `.docx` or text-based `.pdf`. The browser app displays a study guide, lets you download it, and can generate a five-question quiz or review flashcards.
+The browser app lets students choose a subject, enter a topic, and paste or upload their own notes. It creates a downloadable study guide, a five-question quiz, and flashcards. Study packs are saved in a local library on the same computer, using SQLite. The `data/` folder is excluded from Git so personal notes are not pushed to GitHub. Future work may add video explanations based on the student's notes.
 
 Scanned PDFs that contain only images need OCR, which is not included yet.
