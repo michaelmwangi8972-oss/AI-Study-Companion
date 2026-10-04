@@ -39,7 +39,7 @@ def blank_sentence(point, used=()):
     """Return (sentence with one term replaced by a blank, hidden term) or None."""
     sentence = point.strip()
     tokens = _tokens(sentence.rstrip(".!?"))
-    if len(tokens) < 5:
+    if len(tokens) < 4:
         return None
     best = None
     for position, (word, start, end) in enumerate(tokens):
