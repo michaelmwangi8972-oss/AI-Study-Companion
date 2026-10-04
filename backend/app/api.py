@@ -19,7 +19,7 @@ import ai_generator
 from document_reader import extract_document_text
 from flashcard_generator import generate_flashcards
 from quiz_generator import QUESTION_COUNT, generate_quiz_questions
-from study_guide import generate_study_guide
+from study_guide import generate_study_guide, readability
 from summary import build_pdf, summarize
 from study_storage import (
     delete_study_pack,
@@ -72,6 +72,16 @@ def _pack_or_404(pack_id):
     pack = get_study_pack(pack_id)
     if not pack:
         raise HTTPException(404, "Study pack not found.")
+    return pack
+
+
+def _with_warning(pack):
+    if pack and readability(pack["notes"]) < 0.5:
+        pack["warning"] = (
+            "Much of these notes looks like equations or symbols that couldn't be read "
+            "as text. The summary, quiz and flashcards use only the readable sentences. "
+            "For maths, paste the key ideas as plain sentences for better results."
+        )
     return pack
 
 
@@ -133,7 +143,7 @@ async def create_pack(
         topic.strip(), source_notes
     )
     pack_id = save_study_pack(subject.strip(), topic.strip(), source_notes, guide, use_ai)
-    return get_study_pack(pack_id)
+    return _with_warning(get_study_pack(pack_id))
 
 
 @app.get("/api/packs")
@@ -143,7 +153,7 @@ def list_packs():
 
 @app.get("/api/packs/{pack_id}")
 def get_pack(pack_id: int):
-    return _pack_or_404(pack_id)
+    return _with_warning(_pack_or_404(pack_id))
 
 
 @app.put("/api/packs/{pack_id}")
@@ -158,7 +168,7 @@ def edit_pack(pack_id: int, edit: PackEdit):
     use_ai = bool(pack["use_ai"]) and ai_generator.is_enabled()
     guide = (use_ai and ai_generator.study_guide(topic, notes)) or generate_study_guide(topic, notes)
     update_study_pack(pack_id, subject, topic, notes, guide)
-    return get_study_pack(pack_id)
+    return _with_warning(get_study_pack(pack_id))
 
 
 @app.delete("/api/packs/{pack_id}", status_code=204)

@@ -6,7 +6,7 @@ from collections import Counter
 from fpdf import FPDF
 
 from quiz_generator import STOP_WORDS
-from study_guide import extract_key_points
+from study_guide import readable_points
 
 MAX_POINTS = 6
 MAX_CHARS = 700
@@ -14,7 +14,7 @@ MAX_CHARS = 700
 
 def summarize(notes):
     """Pick the few most informative sentences, kept in their original order."""
-    points = extract_key_points(notes)
+    points = readable_points(notes)
     if len(points) <= 3:
         return points
 

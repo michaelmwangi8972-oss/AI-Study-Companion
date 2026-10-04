@@ -137,3 +137,27 @@ def test_summary_is_short_and_pdf_valid(client):
     pdf = client.get(f"/api/packs/{pack_id}/summary.pdf")
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
     assert client.get("/api/packs/999/summary.pdf").status_code == 404
+
+
+MATH_JUNK = (
+    "Determine the convergence or divergence of the following series using the integral test. "
+    "a) \ufffd\ufffd =\u2212 1 25 1 n b) \ufffd\ufffd =1 1 n n c) \ufffd\ufffd =1 )(ln 1 2 n nn d) \ufffd\ufffd = + 1 )1( 22 n n n e) "
+    "\ufffd\ufffd =1 ln 2 n n n f) \ufffd\ufffd =1 3 1 n g) \ufffd\ufffd = + 1 1 1 2 n n h) \ufffd\ufffd = + 1 12 n n n i) "
+)
+
+
+def test_garbled_math_is_filtered_and_warned(client):
+    notes = (
+        "A power series is a series of the form sum of c n times x to the power n. "
+        "The radius of convergence tells where the series converges absolutely. "
+        "The ratio test compares consecutive terms of a series. "
+        "The root test uses the nth root of the terms. "
+        "The integral test relates a series to an improper integral. "
+    ) + MATH_JUNK * 3
+    pack = create(client, notes=notes).json()
+    assert "\ufffd" not in pack["guide"]
+    points = client.get(f"/api/packs/{pack['id']}/summary").json()["points"]
+    assert points and all("\ufffd" not in p and len(p) < 200 for p in points)
+    junk_only = create(client, notes=MATH_JUNK * 6, topic="Junk").json()
+    assert "warning" in client.get(f"/api/packs/{junk_only['id']}").json()
+    assert "warning" not in client.get(f"/api/packs/{pack['id']}").json()

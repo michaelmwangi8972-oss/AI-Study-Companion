@@ -1,7 +1,7 @@
 import re
 
 from quiz_generator import blank_sentence
-from study_guide import extract_key_points
+from study_guide import readable_points
 
 
 DEFINITION_PATTERN = re.compile(r"^(.+?)\s+(is|are|means|refers to)\s+(.+)$", re.IGNORECASE)
@@ -12,7 +12,7 @@ PRONOUN_SUBJECTS = {"he", "it", "she", "they", "this", "that", "these", "those"}
 def generate_flashcards(notes, limit=10):
     flashcards = []
 
-    for point in extract_key_points(notes):
+    for point in readable_points(notes):
         match = DEFINITION_PATTERN.match(point)
         if match:
             term, verb, definition = match.groups()

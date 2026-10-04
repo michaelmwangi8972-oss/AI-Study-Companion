@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 from docx import Document
@@ -29,7 +30,8 @@ def extract_document_text(file_path):
     except Exception as error:
         raise ValueError(f"Could not read the document: {error}") from error
 
-    text = text.strip()
+    text = re.sub("[\ue000-\uf8ff\ufffd]", " ", text)  # unreadable symbol glyphs
+    text = re.sub(r"[ ]{2,}", " ", text).strip()
     if not text:
         raise ValueError(
             "No selectable text was found. Scanned PDFs need OCR, which isn't included yet."

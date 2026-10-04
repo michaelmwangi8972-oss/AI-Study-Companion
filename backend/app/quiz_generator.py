@@ -1,7 +1,7 @@
 import random
 import re
 
-from study_guide import extract_key_points
+from study_guide import readable_points
 
 
 QUESTION_COUNT = 5
@@ -76,7 +76,7 @@ def _distractors(answer, pool):
 
 
 def generate_quiz_questions(notes):
-    key_points = extract_key_points(notes)
+    key_points = readable_points(notes)
     questions, used = [], set()
     for point in key_points:
         blanked = blank_sentence(point, used)

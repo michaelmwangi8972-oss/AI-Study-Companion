@@ -247,6 +247,8 @@ function openPack(pack) {
   editForm.hidden = true;
   state.cardSession = null;
   $("pack-section").hidden = false;
+  $("pack-warning").hidden = !pack.warning;
+  $("pack-warning").textContent = "⚠️ " + (pack.warning || "");
   $("pack-title").textContent = pack.topic;
   $("pack-meta").textContent = `${pack.subject} · saved ${formatDate(pack.created_at)}${pack.use_ai ? " · ✨ AI" : ""}`;
   renderGuide(pack.guide);
