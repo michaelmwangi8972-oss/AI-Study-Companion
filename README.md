@@ -41,3 +41,16 @@ Run the tests with `.\.venv\Scripts\python.exe -m pytest backend	ests`.
 Students choose a subject, enter a topic, and paste or upload notes to get a downloadable study guide, a five-question quiz, and spaced-repetition flashcards. Packs can be reopened or deleted from the library. They are stored in SQLite under `data/`, which is excluded from Git so personal notes are not pushed to GitHub. Future work may add video explanations based on the student's notes.
 
 Scanned PDFs that contain only images need OCR, which is not included yet.
+
+## Optional AI mode
+
+By default the app uses simple rule-based generators. To have Claude write the study guide, quiz and flashcards instead, set an API key before starting the backend:
+
+```powershell
+$env:ANTHROPIC_API_KEY = "your-key"
+.\.venv\Scripts\python.exe -m uvicorn api:app --app-dir backend\app --port 8000
+```
+
+The header badge shows "AI enabled" when a key is found. If an AI call fails, the app quietly falls back to the basic generators. Notes are sent to Anthropic only when you tick the AI option for a pack.
+
+Other features: library search, delete, progress stats per pack, keyboard shortcuts for flashcards (Space to flip, 1 = missed, 2 = remembered), flashcard CSV export for Anki, and dark mode that follows your system setting.

@@ -1,5 +1,6 @@
 """Save and retrieve study packs in a private, local SQLite database."""
 
+import json
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -38,6 +39,17 @@ def initialize_library():
                 FOREIGN KEY (pack_id) REFERENCES study_packs(id) ON DELETE CASCADE
             )"""
         )
+        columns = [row["name"] for row in connection.execute("PRAGMA table_info(study_packs)")]
+        if "use_ai" not in columns:
+            connection.execute("ALTER TABLE study_packs ADD COLUMN use_ai INTEGER NOT NULL DEFAULT 0")
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS generated (
+                pack_id INTEGER NOT NULL,
+                kind TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                PRIMARY KEY (pack_id, kind)
+            )"""
+        )
         connection.execute(
             """CREATE TABLE IF NOT EXISTS quiz_attempts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -49,12 +61,12 @@ def initialize_library():
         )
 
 
-def save_study_pack(subject, topic, notes, guide):
+def save_study_pack(subject, topic, notes, guide, use_ai=False):
     with _connect() as connection:
         cursor = connection.execute(
-            """INSERT INTO study_packs (subject, topic, notes, guide, created_at)
-               VALUES (?, ?, ?, ?, ?)""",
-            (subject, topic, notes, guide, datetime.now().astimezone().isoformat(timespec="minutes")),
+            """INSERT INTO study_packs (subject, topic, notes, guide, created_at, use_ai)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (subject, topic, notes, guide, datetime.now().astimezone().isoformat(timespec="minutes"), int(use_ai)),
         )
         return cursor.lastrowid
 
@@ -62,7 +74,7 @@ def save_study_pack(subject, topic, notes, guide):
 def list_study_packs():
     with _connect() as connection:
         rows = connection.execute(
-            "SELECT id, subject, topic, created_at FROM study_packs ORDER BY id DESC"
+            "SELECT id, subject, topic, created_at, use_ai FROM study_packs ORDER BY id DESC"
         ).fetchall()
         return [dict(row) for row in rows]
 
@@ -117,6 +129,7 @@ def delete_study_pack(pack_id):
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute("DELETE FROM flashcard_reviews WHERE pack_id = ?", (pack_id,))
         connection.execute("DELETE FROM quiz_attempts WHERE pack_id = ?", (pack_id,))
+        connection.execute("DELETE FROM generated WHERE pack_id = ?", (pack_id,))
         connection.execute("DELETE FROM study_packs WHERE id = ?", (pack_id,))
 
 
@@ -135,3 +148,19 @@ def list_quiz_attempts(pack_id):
             (pack_id,),
         ).fetchall()
         return [dict(row) for row in rows]
+
+
+def get_generated(pack_id, kind):
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT payload FROM generated WHERE pack_id = ? AND kind = ?", (pack_id, kind)
+        ).fetchone()
+        return json.loads(row["payload"]) if row else None
+
+
+def save_generated(pack_id, kind, payload):
+    with _connect() as connection:
+        connection.execute(
+            "INSERT OR REPLACE INTO generated (pack_id, kind, payload) VALUES (?, ?, ?)",
+            (pack_id, kind, json.dumps(payload)),
+        )

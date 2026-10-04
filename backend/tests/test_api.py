@@ -69,3 +69,24 @@ def test_progress(client):
     progress = client.get(f"/api/packs/{pack_id}/progress").json()
     assert progress["quiz_best"] == 0.8
     assert progress["cards_reviewed"] == 1 and progress["cards_due"] == progress["cards_total"] - 1
+
+
+def test_status_and_export(client, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    assert client.get("/api/status").json() == {"ai_enabled": False}
+    pack_id = create(client, use_ai="true").json()["id"]
+    assert client.get(f"/api/packs/{pack_id}").json()["use_ai"] == 0
+    export = client.get(f"/api/packs/{pack_id}/flashcards/export")
+    assert export.headers["content-type"].startswith("text/csv")
+    assert export.text.count("\n") >= 1
+
+
+def test_ai_path_with_fake_generator(client, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    cards = [{"front": f"Q{i}", "back": f"A{i}"} for i in range(3)]
+    monkeypatch.setattr(api.ai_generator, "study_guide", lambda t, n: "AI GUIDE")
+    monkeypatch.setattr(api.ai_generator, "flashcards", lambda n: cards)
+    pack = create(client, use_ai="true").json()
+    assert pack["guide"] == "AI GUIDE" and pack["use_ai"] == 1
+    due = client.get(f"/api/packs/{pack['id']}/flashcards").json()["due"]
+    assert [c["front"] for c in due] == ["Q0", "Q1", "Q2"]

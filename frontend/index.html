@@ -3,66 +3,94 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>AI Study Companion</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<main>
-  <header class="hero">
-    <div class="eyebrow">YOUR PERSONAL LEARNING SPACE</div>
-    <h1>Study smarter, one topic at a time.</h1>
-    <p>Bring your class notes. Get a clear study guide, then practice with a quiz and flashcards.</p>
-  </header>
+<header class="topbar">
+  <div class="brand">📚 <span>AI Study Companion</span></div>
+  <span id="ai-badge" class="badge" title="">Basic mode</span>
+</header>
 
-  <section>
-    <h2>1. Choose your subject</h2>
-    <div id="subjects" class="subjects"></div>
-    <input id="custom-subject" type="text" placeholder="Type any subject or course name" hidden>
-  </section>
+<main class="layout">
+  <div class="main-col">
+    <section class="hero">
+      <h1>Study smarter, one topic at a time.</h1>
+      <p>Bring your class notes. Get a study guide, then practice with a quiz and flashcards that remember what you struggle with.</p>
+    </section>
 
-  <section>
-    <h2>2. Add your topic and notes</h2>
-    <form id="pack-form" class="card">
-      <label>What topic are you studying?
-        <input name="topic" type="text" placeholder="For example: photosynthesis, calculus, or world history">
-      </label>
-      <label>Paste your notes
-        <textarea name="notes" rows="8" placeholder="Paste class notes here, or upload a file below."></textarea>
-      </label>
-      <label>Or upload a Word (.docx) or text-based PDF (.pdf) file
-        <input name="file" type="file" accept=".docx,.pdf">
-      </label>
-      <button type="submit" class="primary">✨ Create my study guide</button>
-      <p id="form-error" class="error" role="alert"></p>
-    </form>
-  </section>
+    <section class="card" id="create">
+      <h2>New study pack</h2>
+      <form id="pack-form" novalidate>
+        <fieldset>
+          <legend>Subject</legend>
+          <div id="subjects" class="chips" role="radiogroup" aria-label="Subject"></div>
+          <input id="custom-subject" type="text" placeholder="Type any subject or course name" hidden>
+        </fieldset>
 
-  <section id="pack-section" hidden>
-    <h2>3. Your study pack</h2>
-    <div class="card">
-      <nav class="tabs">
-        <button data-tab="guide" class="active">📘 Study guide</button>
-        <button data-tab="quiz">🧠 Quiz</button>
-        <button data-tab="cards">🗂️ Flashcards</button>
-      </nav>
-      <div id="tab-guide" class="tab">
-        <p id="pack-meta" class="muted"></p>
-        <div id="progress" class="flash"></div>
-        <pre id="guide-text"></pre>
-        <button id="download" type="button">⬇️ Download study guide</button>
+        <label>Topic
+          <input name="topic" type="text" maxlength="120" placeholder="e.g. Photosynthesis, calculus, world history">
+        </label>
+
+        <label>Notes
+          <textarea name="notes" rows="8" placeholder="Paste your class notes here…"></textarea>
+          <span id="notes-count" class="hint">0 words</span>
+        </label>
+
+        <div class="or"><span>or</span></div>
+        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Choose a file">
+          <input name="file" id="file" type="file" accept=".docx,.pdf" hidden>
+          <strong id="drop-title">Drop a Word (.docx) or PDF file here</strong>
+          <span id="drop-sub" class="hint">or click to browse · text-based PDFs only</span>
+        </div>
+
+        <label class="switch">
+          <input type="checkbox" id="use-ai" disabled>
+          <span>✨ Use AI to write a better guide, quiz and flashcards</span>
+        </label>
+        <p id="ai-hint" class="hint"></p>
+
+        <button type="submit" class="btn primary big" id="submit">Create study pack</button>
+        <p id="form-error" class="error" role="alert"></p>
+      </form>
+    </section>
+
+    <section class="card" id="pack-section" hidden>
+      <div class="pack-head">
+        <div>
+          <h2 id="pack-title"></h2>
+          <p id="pack-meta" class="hint"></p>
+        </div>
       </div>
-      <div id="tab-quiz" class="tab" hidden></div>
-      <div id="tab-cards" class="tab" hidden></div>
-    </div>
-  </section>
+      <div id="stats" class="stats"></div>
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="guide" class="active">📘 Guide</button>
+        <button role="tab" data-tab="quiz">🧠 Quiz</button>
+        <button role="tab" data-tab="cards">🗂️ Flashcards</button>
+      </div>
+      <div id="tab-guide" class="tab" role="tabpanel">
+        <div id="guide-text" class="guide"></div>
+        <div class="row">
+          <button id="download" class="btn" type="button">⬇️ Download</button>
+          <button id="copy" class="btn" type="button">📋 Copy</button>
+        </div>
+      </div>
+      <div id="tab-quiz" class="tab" role="tabpanel" hidden></div>
+      <div id="tab-cards" class="tab" role="tabpanel" hidden></div>
+    </section>
+  </div>
 
-  <section>
-    <h2>📚 My Study Library</h2>
-    <div id="library"></div>
-  </section>
-
-  <p class="muted">Scanned PDFs made only of images need OCR, which is not included yet.</p>
+  <aside class="side-col">
+    <section class="card sticky">
+      <h2>My library</h2>
+      <input id="search" type="search" placeholder="Search topics or subjects…" aria-label="Search library">
+      <div id="library"></div>
+    </section>
+  </aside>
 </main>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="app.js"></script>
 </body>
 </html>

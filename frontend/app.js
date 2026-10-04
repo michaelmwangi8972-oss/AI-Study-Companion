@@ -1,5 +1,5 @@
-// The backend URL can be overridden with ?api=http://host:port
-const API = new URLSearchParams(location.search).get("api") 
+// The backend URL can be overridden with ?api=http://host:port/api
+const API = new URLSearchParams(location.search).get("api")
   || (location.protocol === "file:" || location.port === "5500" ? "http://127.0.0.1:8000/api" : "/api");
 
 const SUBJECTS = [
@@ -11,7 +11,7 @@ const SUBJECTS = [
 ];
 
 const $ = (id) => document.getElementById(id);
-const state = { subject: null, pack: null };
+const state = { subject: null, pack: null, packs: [], aiEnabled: false, cardSession: null };
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -19,214 +19,373 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-async function api(path, options) {
+async function request(path, options) {
   let response;
   try {
     response = await fetch(API + path, options);
   } catch {
-    throw new Error("Can't reach the backend. Is it running on " + API + "?");
+    throw new Error("Can't reach the backend. Is it running?");
   }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(body.detail || "Request failed (" + response.status + ")");
+    throw new Error(typeof body.detail === "string" ? body.detail : "Request failed (" + response.status + ")");
   }
+  return response;
+}
+const api = async (path, options) => {
+  const response = await request(path, options);
   return response.status === 204 ? null : response.json();
+};
+const post = (path, body) => api(path, {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+
+let toastTimer;
+function toast(message) {
+  const box = $("toast");
+  box.textContent = message;
+  box.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (box.hidden = true), 3000);
+}
+
+async function withBusy(button, label, task) {
+  const original = button.textContent;
+  button.disabled = true;
+  button.replaceChildren(el("span", { className: "spinner" }), label);
+  try { return await task(); }
+  finally { button.disabled = false; button.textContent = original; }
+}
+
+// --- Status -----------------------------------------------------------
+async function loadStatus() {
+  try {
+    state.aiEnabled = (await api("/status")).ai_enabled;
+  } catch { state.aiEnabled = false; }
+  const badge = $("ai-badge"), toggle = $("use-ai");
+  badge.textContent = state.aiEnabled ? "✨ AI enabled" : "Basic mode";
+  badge.classList.toggle("on", state.aiEnabled);
+  toggle.disabled = !state.aiEnabled;
+  toggle.checked = state.aiEnabled;
+  $("ai-hint").textContent = state.aiEnabled ? ""
+    : "AI is off. Set the ANTHROPIC_API_KEY environment variable and restart the backend to turn it on.";
 }
 
 // --- Subjects ---------------------------------------------------------
 function renderSubjects() {
-  const box = $("subjects");
-  box.replaceChildren(...SUBJECTS.map(([name, icon]) => {
-    const button = el("button", { type: "button", textContent: `${icon}  ${name}` });
-    if (name === state.subject) button.classList.add("selected");
-    button.onclick = () => { state.subject = name; renderSubjects(); };
-    return button;
+  $("subjects").replaceChildren(...SUBJECTS.map(([name, icon]) => {
+    const chip = el("button", { type: "button", className: "chip", textContent: `${icon} ${name}` });
+    chip.setAttribute("role", "radio");
+    chip.setAttribute("aria-checked", String(name === state.subject));
+    chip.onclick = () => { state.subject = name; renderSubjects(); if (name === "Other / general") $("custom-subject").focus(); };
+    return chip;
   }));
   $("custom-subject").hidden = state.subject !== "Other / general";
 }
+const currentSubject = () =>
+  state.subject === "Other / general" ? $("custom-subject").value.trim() : state.subject;
 
-function currentSubject() {
-  return state.subject === "Other / general"
-    ? $("custom-subject").value.trim()
-    : state.subject;
+// --- Notes input ------------------------------------------------------
+const form = $("pack-form");
+form.elements.notes.oninput = () => {
+  const words = form.elements.notes.value.trim().split(/\s+/).filter(Boolean).length;
+  $("notes-count").textContent = `${words} word${words === 1 ? "" : "s"}`;
+};
+
+const dropzone = $("dropzone"), fileInput = $("file");
+function showFile() {
+  const file = fileInput.files[0];
+  dropzone.classList.toggle("has-file", !!file);
+  $("drop-title").textContent = file ? `📄 ${file.name}` : "Drop a Word (.docx) or PDF file here";
+  $("drop-sub").textContent = file ? "Click to choose a different file" : "or click to browse · text-based PDFs only";
 }
+dropzone.onclick = () => fileInput.click();
+dropzone.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); } };
+fileInput.onchange = showFile;
+dropzone.ondragover = (e) => { e.preventDefault(); dropzone.classList.add("over"); };
+dropzone.ondragleave = () => dropzone.classList.remove("over");
+dropzone.ondrop = (e) => {
+  e.preventDefault();
+  dropzone.classList.remove("over");
+  if (e.dataTransfer.files.length) { fileInput.files = e.dataTransfer.files; showFile(); }
+};
 
 // --- Create pack ------------------------------------------------------
-$("pack-form").onsubmit = async (event) => {
+form.onsubmit = async (event) => {
   event.preventDefault();
   const error = $("form-error");
   error.textContent = "";
   const subject = currentSubject();
-  if (!subject) { error.textContent = "Choose a subject area first."; return; }
-  const data = new FormData(event.target);
+  const file = fileInput.files[0];
+  if (!subject) return (error.textContent = "Choose a subject first.");
+  if (!form.elements.topic.value.trim()) return (error.textContent = "Enter a topic first.");
+  if (!file && !form.elements.notes.value.trim()) return (error.textContent = "Paste some notes or choose a file first.");
+  if (file && form.elements.notes.value.trim()) return (error.textContent = "Use pasted notes or a file, not both.");
+
+  const data = new FormData();
   data.set("subject", subject);
-  if (!data.get("file")?.name) data.delete("file");
+  data.set("topic", form.elements.topic.value.trim());
+  data.set("notes", form.elements.notes.value);
+  data.set("use_ai", String($("use-ai").checked));
+  if (file) data.set("file", file);
   try {
-    openPack(await api("/packs", { method: "POST", body: data }));
-    loadLibrary();
+    const pack = await withBusy($("submit"), "Creating your pack…",
+      () => api("/packs", { method: "POST", body: data }));
+    form.elements.topic.value = "";
+    form.elements.notes.value = "";
+    fileInput.value = "";
+    showFile();
+    form.elements.notes.oninput();
+    toast("Study pack created ✅");
+    await loadLibrary();
+    openPack(pack);
   } catch (e) {
     error.textContent = e.message;
   }
 };
 
 // --- Pack view --------------------------------------------------------
+function renderGuide(text) {
+  const box = $("guide-text");
+  box.replaceChildren();
+  let list = null;
+  text.split("\n").forEach((raw, i) => {
+    const line = raw.trim();
+    if (!line) { list = null; return; }
+    const bullet = line.match(/^[-*•]\s+(.*)/);
+    if (bullet) {
+      if (!list) box.append((list = el("ul")));
+      list.append(el("li", {}, bullet[1]));
+      return;
+    }
+    list = null;
+    const heading = line.endsWith(":") || (line === line.toUpperCase() && /[A-Z]/.test(line)) || i === 0;
+    box.append(heading ? el("h3", {}, line.replace(/:$/, "")) : el("p", {}, line));
+  });
+}
+
 function openPack(pack) {
   state.pack = pack;
+  state.cardSession = null;
   $("pack-section").hidden = false;
-  $("pack-meta").textContent = `${pack.subject}  ·  ${pack.topic}`;
-  $("guide-text").textContent = pack.guide;
+  $("pack-title").textContent = pack.topic;
+  $("pack-meta").textContent = `${pack.subject} · saved ${formatDate(pack.created_at)}${pack.use_ai ? " · ✨ AI" : ""}`;
+  renderGuide(pack.guide);
   $("tab-quiz").replaceChildren(quizStart());
   $("tab-cards").replaceChildren(cardsStart());
   showTab("guide");
   loadProgress();
-  $("pack-section").scrollIntoView({ behavior: "smooth" });
+  renderLibrary();
+  $("pack-section").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function showTab(name) {
-  for (const button of document.querySelectorAll(".tabs button"))
-    button.classList.toggle("active", button.dataset.tab === name);
+  for (const button of document.querySelectorAll(".tabs button")) {
+    const active = button.dataset.tab === name;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+  }
   for (const id of ["guide", "quiz", "cards"]) $("tab-" + id).hidden = id !== name;
 }
 document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
 
-$("download").onclick = () => {
-  const { subject, topic, guide } = state.pack;
-  const slug = (s) => s.toLowerCase().replace(/[^\w-]+/g, "_").replace(/^_|_$/g, "");
-  const link = el("a", {
-    href: URL.createObjectURL(new Blob([guide], { type: "text/plain" })),
-    download: `${slug(subject)}_${slug(topic) || "study_guide"}_study_guide.txt`,
-  });
+const slug = (s) => s.toLowerCase().replace(/[^\w-]+/g, "_").replace(/^_|_$/g, "");
+function saveBlob(blob, name) {
+  const link = el("a", { href: URL.createObjectURL(blob), download: name });
   link.click();
   URL.revokeObjectURL(link.href);
+}
+$("download").onclick = () => {
+  const { subject, topic, guide } = state.pack;
+  saveBlob(new Blob([guide], { type: "text/plain" }), `${slug(subject)}_${slug(topic) || "study_guide"}_study_guide.txt`);
+};
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText(state.pack.guide); toast("Copied to clipboard 📋"); }
+  catch { toast("Couldn't copy — use Download instead."); }
 };
 
 async function loadProgress() {
-  const box = $("progress");
+  const box = $("stats");
   try {
     const p = await api(`/packs/${state.pack.id}/progress`);
-    const quiz = p.quiz_best === null
-      ? "No quizzes taken yet."
-      : `Best quiz: ${Math.round(p.quiz_best * 100)}% (${p.quiz_attempts.length} recent attempt${p.quiz_attempts.length === 1 ? "" : "s"}).`;
-    box.textContent = `📈 ${quiz} Flashcards: ${p.cards_reviewed}/${p.cards_total} studied, ${p.cards_due} due now.`;
-  } catch { box.textContent = ""; }
+    const stat = (value, label) => el("div", { className: "stat" }, el("b", {}, value), el("span", {}, label));
+    box.replaceChildren(
+      stat(p.quiz_best === null ? "—" : Math.round(p.quiz_best * 100) + "%", "Best quiz score"),
+      stat(`${p.cards_reviewed}/${p.cards_total}`, "Cards studied"),
+      stat(String(p.cards_due), "Cards due now"),
+    );
+  } catch { box.replaceChildren(); }
 }
 
 // --- Quiz -------------------------------------------------------------
 function quizStart() {
   const box = el("div");
   const message = el("p", { className: "error" });
-  const button = el("button", { className: "primary", textContent: "Start a 5-question quiz" });
+  const button = el("button", { className: "btn primary", type: "button", textContent: "Start 5-question quiz" });
   button.onclick = async () => {
+    message.textContent = "";
     try {
-      const { questions } = await api(`/packs/${state.pack.id}/quiz`, { method: "POST" });
+      const { questions } = await withBusy(button, "Preparing…", () => api(`/packs/${state.pack.id}/quiz`, { method: "POST" }));
       box.replaceChildren(quizForm(questions));
     } catch (e) { message.textContent = e.message; }
   };
-  box.append(el("p", {}, "Test your understanding with five multiple-choice questions."), button, message);
+  box.append(el("p", {}, "Test your understanding with multiple-choice questions."), button, message);
   return box;
 }
 
 function quizForm(questions) {
-  const form = el("form");
-  const result = el("p");
-  questions.forEach((q, i) => {
-    const group = el("div", { className: "question" },
-      el("strong", {}, `${i + 1}. Complete this key point: ${q.question} _____`));
-    q.choices.forEach((choice) => {
+  const wrap = el("form");
+  const result = el("div");
+  const groups = questions.map((q, i) => {
+    const options = q.choices.map((choice) => {
       const radio = el("input", { type: "radio", name: "q" + i, value: choice });
-      group.append(el("label", {}, radio, " " + choice));
+      return { choice, label: el("label", { className: "option" }, radio, choice) };
     });
-    form.append(group);
+    wrap.append(el("div", { className: "question" },
+      el("div", { className: "q" }, `${i + 1}. ${q.question}`), ...options.map((o) => o.label)));
+    return options;
   });
-  form.append(el("button", { className: "primary", textContent: "Check answers" }), result);
-  form.onsubmit = (event) => {
+  const submit = el("button", { className: "btn primary", textContent: "Check answers" });
+  wrap.append(submit, result);
+  wrap.onsubmit = async (event) => {
     event.preventDefault();
-    const picks = questions.map((_, i) => form.elements["q" + i].value);
-    if (picks.some((p) => !p)) { result.textContent = "Choose an answer for all five questions first."; return; }
+    const picks = questions.map((_, i) => wrap.elements["q" + i].value);
+    if (picks.some((p) => !p)) { result.replaceChildren(el("p", { className: "error" }, "Answer every question first.")); return; }
+    groups.forEach((options, i) => options.forEach(({ choice, label }) => {
+      label.querySelector("input").disabled = true;
+      if (choice === questions[i].answer) label.classList.add("right");
+      else if (choice === picks[i]) label.classList.add("wrong");
+    }));
     const right = picks.filter((p, i) => p === questions[i].answer).length;
-    api(`/packs/${state.pack.id}/quiz/attempts`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ score: right, total: questions.length }),
-    }).then(loadProgress, () => {});
-    result.replaceChildren(el("strong", {}, `Your score: ${right}/${questions.length}`),
-      ...picks.map((p, i) => el("div", { className: p === questions[i].answer ? "ok" : "bad",
-        textContent: p === questions[i].answer
-          ? `${i + 1}. Correct!` : `${i + 1}. The correct answer is: ${questions[i].answer}` })));
+    submit.hidden = true;
+    const retake = el("button", { className: "btn", type: "button", textContent: "Try new questions" });
+    retake.onclick = () => $("tab-quiz").replaceChildren(quizStart());
+    result.replaceChildren(el("div", { className: "score" }, `Your score: ${right}/${questions.length}`), retake);
+    try { await post(`/packs/${state.pack.id}/quiz/attempts`, { score: right, total: questions.length }); loadProgress(); } catch {}
   };
-  return form;
+  return wrap;
 }
 
 // --- Flashcards -------------------------------------------------------
 function cardsStart() {
   const box = el("div");
   const message = el("p", { className: "error" });
-  const button = el("button", { className: "primary", textContent: "Start flashcards" });
-  button.onclick = async () => {
+  const button = el("button", { className: "btn primary", type: "button", textContent: "Start flashcards" });
+  const exportButton = el("button", { className: "btn", type: "button", textContent: "⬇️ Export CSV (Anki)" });
+  exportButton.onclick = async () => {
     try {
-      const { due } = await api(`/packs/${state.pack.id}/flashcards`);
+      const blob = await (await request(`/packs/${state.pack.id}/flashcards/export`)).blob();
+      saveBlob(blob, `${slug(state.pack.topic) || "flashcards"}_flashcards.csv`);
+    } catch (e) { toast(e.message); }
+  };
+  button.onclick = async () => {
+    message.textContent = "";
+    try {
+      const { due } = await withBusy(button, "Loading…", () => api(`/packs/${state.pack.id}/flashcards`));
       reviewCards(box, due);
     } catch (e) { message.textContent = e.message; }
   };
-  box.append(el("p", {}, "Missed cards return in 10 minutes. Remembered cards return tomorrow, then at longer intervals."),
-    button, message);
+  box.append(
+    el("p", {}, "Missed cards return in 10 minutes. Remembered cards come back tomorrow, then at longer intervals."),
+    el("div", { className: "row" }, button, exportButton), message);
   return box;
 }
 
 function reviewCards(box, deck) {
-  let index = 0, remembered = 0;
-  const show = () => {
-    if (!deck.length) return box.replaceChildren(el("p", {}, "You’re all caught up! Remembered cards will return when they’re due."));
-    if (index >= deck.length)
-      return box.replaceChildren(el("p", {}, `Review complete! You remembered ${remembered} of ${deck.length} cards.`));
+  let index = 0, remembered = 0, revealed = false;
+  const finish = (message) => {
+    state.cardSession = null;
+    box.replaceChildren(el("div", { className: "score" }, message),
+      el("button", { className: "btn", type: "button", textContent: "Back", onclick: () => box.replaceChildren(cardsStart()) }));
+  };
+  const render = () => {
+    if (!deck.length) return finish("🎉 You're all caught up! Cards will return when they're due.");
+    if (index >= deck.length) return finish(`🎉 Done! You remembered ${remembered} of ${deck.length} cards.`);
     const card = deck[index];
-    const answer = el("div", { className: "flash", hidden: true }, el("b", {}, "Back: "), card.back);
-    const grade = (ok) => async () => {
-      try {
-        await api(`/packs/${state.pack.id}/flashcards/review`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ card_key: card.review_key, remembered: ok }),
-        });
-      } catch { /* still advance; the review just won't be saved */ }
+    revealed = false;
+    const face = el("div", { className: "flash" }, el("div", {}, el("small", {}, "QUESTION"), card.front));
+    const action = el("div");
+    const flip = () => {
+      revealed = true;
+      face.className = "flash back";
+      face.replaceChildren(el("div", {}, el("small", {}, "ANSWER"), card.back));
+      action.replaceChildren(el("div", { className: "grade" },
+        el("button", { className: "btn", type: "button", textContent: "✗ Didn't remember (1)", onclick: () => grade(false) }),
+        el("button", { className: "btn primary", type: "button", textContent: "✓ Remembered (2)", onclick: () => grade(true) })));
+    };
+    const grade = async (ok) => {
+      try { await post(`/packs/${state.pack.id}/flashcards/review`, { card_key: card.review_key, remembered: ok }); }
+      catch { toast("Couldn't save that review."); }
       if (ok) remembered++;
       index++;
       loadProgress();
-      show();
+      render();
     };
-    const buttons = el("div", { hidden: true },
-      el("button", { textContent: "I remembered", onclick: grade(true) }), " ",
-      el("button", { textContent: "I didn't remember", onclick: grade(false) }));
-    const reveal = el("button", { className: "primary", textContent: "Reveal answer" });
-    reveal.onclick = () => { answer.hidden = buttons.hidden = false; reveal.hidden = true; };
-    box.replaceChildren(el("strong", {}, `Card ${index + 1}/${deck.length}`),
-      el("div", { className: "flash" }, el("b", {}, "Front: "), card.front), answer, reveal, buttons);
+    action.append(el("button", { className: "btn primary big", type: "button", textContent: "Show answer (Space)", onclick: flip }));
+    state.cardSession = { flip: () => !revealed && flip(), grade: (ok) => revealed && grade(ok) };
+    box.replaceChildren(
+      el("div", { className: "hint" }, `Card ${index + 1} of ${deck.length}`),
+      el("div", { className: "bar" }, el("i", { style: `width:${(index / deck.length) * 100}%` })),
+      face, action);
   };
-  show();
+  render();
 }
 
+document.addEventListener("keydown", (e) => {
+  const session = state.cardSession;
+  if (!session || $("tab-cards").hidden || /^(INPUT|TEXTAREA|BUTTON)$/.test(e.target.tagName)) return;
+  if (e.key === " " || e.key === "Enter") { e.preventDefault(); session.flip(); }
+  else if (e.key === "1") session.grade(false);
+  else if (e.key === "2") session.grade(true);
+});
+
 // --- Library ----------------------------------------------------------
+function formatDate(iso) {
+  const date = new Date(iso);
+  return isNaN(date) ? iso.slice(0, 10) : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
 async function loadLibrary() {
-  const box = $("library");
   try {
-    const packs = await api("/packs");
-    if (!packs.length) {
-      box.replaceChildren(el("p", { className: "muted" }, "Your library is empty for now. Create a study pack above and it will appear here."));
-      return;
-    }
-    box.replaceChildren(...packs.map((p) => el("div", { className: "card pack" },
-      el("div", {}, el("strong", {}, p.topic), `  ·  ${p.subject}`,
-        el("div", { className: "muted" }, "Saved " + p.created_at.slice(0, 16).replace("T", " "))),
-      el("div", { className: "actions" },
-        el("button", { textContent: "Open", onclick: async () => openPack(await api("/packs/" + p.id)) }),
-        el("button", { textContent: "Delete", onclick: async () => {
-          if (!confirm(`Delete “${p.topic}”?`)) return;
-          await api("/packs/" + p.id, { method: "DELETE" });
-          if (state.pack?.id === p.id) { state.pack = null; $("pack-section").hidden = true; }
-          loadLibrary();
-        } })))));
+    state.packs = await api("/packs");
+    renderLibrary();
   } catch (e) {
-    box.replaceChildren(el("p", { className: "error" }, e.message));
+    $("library").replaceChildren(el("p", { className: "error" }, e.message));
   }
 }
 
+function renderLibrary() {
+  const query = $("search").value.trim().toLowerCase();
+  const packs = state.packs.filter((p) => `${p.topic} ${p.subject}`.toLowerCase().includes(query));
+  if (!packs.length) {
+    $("library").replaceChildren(el("p", { className: "empty" },
+      state.packs.length ? "No packs match your search." : "Nothing here yet. Create your first study pack."));
+    return;
+  }
+  $("library").replaceChildren(...packs.map((p) => {
+    const row = el("div", { className: "pack" + (state.pack?.id === p.id ? " active" : ""), tabIndex: 0 },
+      el("div", {}, el("strong", {}, p.topic),
+        el("span", { className: "hint" }, `${p.subject} · ${formatDate(p.created_at)}${p.use_ai ? " · ✨" : ""}`)),
+      el("button", { className: "btn ghost", type: "button", title: "Delete", textContent: "🗑" }));
+    row.querySelector("button").setAttribute("aria-label", "Delete " + p.topic);
+    const open = async () => { try { openPack(await api("/packs/" + p.id)); } catch (e) { toast(e.message); } };
+    row.onclick = open;
+    row.onkeydown = (e) => { if (e.key === "Enter" && e.target === row) open(); };
+    row.querySelector("button").onclick = async (e) => {
+      e.stopPropagation();
+      if (!confirm(`Delete “${p.topic}” and its progress?`)) return;
+      try {
+        await api("/packs/" + p.id, { method: "DELETE" });
+        if (state.pack?.id === p.id) { state.pack = null; state.cardSession = null; $("pack-section").hidden = true; }
+        toast("Pack deleted");
+        loadLibrary();
+      } catch (err) { toast(err.message); }
+    };
+    return row;
+  }));
+}
+$("search").oninput = renderLibrary;
+
 renderSubjects();
+loadStatus();
 loadLibrary();

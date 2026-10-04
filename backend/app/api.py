@@ -1,6 +1,8 @@
 """HTTP API for the AI Study Companion. The frontend talks to this over JSON."""
 
+import csv
 import hashlib
+import io
 import tempfile
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -9,9 +11,11 @@ from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import ai_generator
 from document_reader import extract_document_text
 from flashcard_generator import generate_flashcards
 from quiz_generator import QUESTION_COUNT, generate_quiz_questions
@@ -19,12 +23,14 @@ from study_guide import generate_study_guide
 from study_storage import (
     delete_study_pack,
     get_flashcard_reviews,
+    get_generated,
     get_study_pack,
     initialize_library,
     list_quiz_attempts,
     list_study_packs,
     record_quiz_attempt,
     record_flashcard_review,
+    save_generated,
     save_study_pack,
 )
 
@@ -65,12 +71,32 @@ def _card_key(card):
     return hashlib.sha256(f"{card['front']}\0{card['back']}".encode("utf-8")).hexdigest()
 
 
+@app.get("/api/status")
+def status():
+    return {"ai_enabled": ai_generator.is_enabled()}
+
+
+def _cards_for(pack):
+    """Flashcards for a pack. AI cards are generated once and cached so their
+    review history stays attached to stable keys."""
+    if pack["use_ai"] and ai_generator.is_enabled():
+        cached = get_generated(pack["id"], "flashcards")
+        if cached:
+            return cached
+        cards = ai_generator.flashcards(pack["notes"])
+        if cards:
+            save_generated(pack["id"], "flashcards", cards)
+            return cards
+    return generate_flashcards(pack["notes"])
+
+
 @app.post("/api/packs", status_code=201)
 async def create_pack(
     subject: str = Form(...),
     topic: str = Form(...),
     notes: str = Form(""),
     file: Optional[UploadFile] = File(None),
+    use_ai: bool = Form(False),
 ):
     if not subject.strip():
         raise HTTPException(400, "Choose a subject area first.")
@@ -94,8 +120,11 @@ async def create_pack(
     if not source_notes:
         raise HTTPException(400, "Paste some notes or upload a document first.")
 
-    guide = generate_study_guide(topic.strip(), source_notes)
-    pack_id = save_study_pack(subject.strip(), topic.strip(), source_notes, guide)
+    use_ai = use_ai and ai_generator.is_enabled()
+    guide = (use_ai and ai_generator.study_guide(topic.strip(), source_notes)) or generate_study_guide(
+        topic.strip(), source_notes
+    )
+    pack_id = save_study_pack(subject.strip(), topic.strip(), source_notes, guide, use_ai)
     return get_study_pack(pack_id)
 
 
@@ -117,7 +146,13 @@ def remove_pack(pack_id: int):
 
 @app.post("/api/packs/{pack_id}/quiz")
 def make_quiz(pack_id: int):
-    questions = generate_quiz_questions(_pack_or_404(pack_id)["notes"])
+    pack = _pack_or_404(pack_id)
+    questions = pack["use_ai"] and ai_generator.quiz(pack["notes"])
+    if not questions:
+        questions = [
+            {**q, "question": f"Complete this key point: {q['question']} _____"}
+            for q in generate_quiz_questions(pack["notes"])
+        ]
     if not questions:
         raise HTTPException(
             422,
@@ -139,7 +174,7 @@ def save_quiz_attempt(pack_id: int, attempt: QuizAttempt):
 def pack_progress(pack_id: int):
     pack = _pack_or_404(pack_id)
     attempts = list_quiz_attempts(pack_id)
-    cards = generate_flashcards(pack["notes"])
+    cards = _cards_for(pack)
     reviews = get_flashcard_reviews(pack_id)
     now = datetime.now().astimezone()
     keys = [_card_key(card) for card in cards]
@@ -156,7 +191,7 @@ def pack_progress(pack_id: int):
 
 @app.get("/api/packs/{pack_id}/flashcards")
 def due_flashcards(pack_id: int):
-    cards = generate_flashcards(_pack_or_404(pack_id)["notes"])
+    cards = _cards_for(_pack_or_404(pack_id))
     if not cards:
         raise HTTPException(422, "Add a few complete key points before making flashcards.")
     reviews = get_flashcard_reviews(pack_id)
@@ -168,6 +203,21 @@ def due_flashcards(pack_id: int):
         if state is None or datetime.fromisoformat(state["due_at"]) <= now:
             due.append({**card, "review_key": key})
     return {"total": len(cards), "due": due}
+
+
+@app.get("/api/packs/{pack_id}/flashcards/export")
+def export_flashcards(pack_id: int):
+    pack = _pack_or_404(pack_id)
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    for card in _cards_for(pack):
+        writer.writerow([card["front"], card["back"]])
+    name = "".join(c if c.isalnum() else "_" for c in pack["topic"]).strip("_") or "flashcards"
+    return Response(
+        buffer.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{name}_flashcards.csv"'},
+    )
 
 
 @app.post("/api/packs/{pack_id}/flashcards/review", status_code=204)
