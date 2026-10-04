@@ -364,7 +364,18 @@ function quizForm(questions) {
     const retake = el("button", { className: "btn", type: "button", textContent: "Try new questions" });
     retake.onclick = () => $("tab-quiz").replaceChildren(quizStart());
     result.replaceChildren(el("div", { className: "score" }, `Your score: ${right}/${questions.length}`), retake);
-    try { await post(`/packs/${state.pack.id}/quiz/attempts`, { score: right, total: questions.length }); loadProgress(); } catch {}
+    const missed = questions.filter((q, i) => picks[i] !== q.answer).map((q) => ({
+      front: q.question,
+      back: q.question.includes("_____")
+        ? q.question.replace("_____", q.answer).replace(/^Fill in the blank:\s*/, "")
+        : q.answer,
+    }));
+    try {
+      await post(`/packs/${state.pack.id}/quiz/attempts`, { score: right, total: questions.length, missed });
+      if (missed.length) result.append(el("p", { className: "hint" },
+        `📌 ${missed.length} missed question${missed.length === 1 ? " was" : "s were"} added to your flashcards.`));
+      loadProgress();
+    } catch {}
   };
   return wrap;
 }

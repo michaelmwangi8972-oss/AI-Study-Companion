@@ -188,3 +188,24 @@ def test_guide_pdf(client):
     assert response.status_code == 200 and response.content.startswith(b"%PDF")
     assert "study_guide.pdf" in response.headers["content-disposition"]
     assert client.get("/api/packs/999/guide.pdf").status_code == 404
+
+
+def test_missed_quiz_questions_become_flashcards(client):
+    pack_id = create(client).json()["id"]
+    before = client.get(f"/api/packs/{pack_id}/flashcards").json()["total"]
+    missed = [{"front": "Fill in the blank: Plants make _____ using sunlight.", "back": "Plants make food using sunlight."}]
+    body = {"score": 4, "total": 5, "missed": missed}
+    assert client.post(f"/api/packs/{pack_id}/quiz/attempts", json=body).status_code == 204
+    client.post(f"/api/packs/{pack_id}/quiz/attempts", json=body)  # duplicates are ignored
+    cards = client.get(f"/api/packs/{pack_id}/flashcards").json()
+    assert cards["total"] == before + 1
+    assert missed[0]["front"] in [c["front"] for c in cards["due"]]
+
+
+def test_pdf_page_furniture_removed():
+    from document_reader import _strip_page_furniture
+    facts = ["Plants make food using sunlight.", "Roots absorb water from the soil.", "Leaves exchange gases through stomata.", "Chlorophyll gives plants their green colour."]
+    pages = [f"{facts[n - 1]} A longer explanation follows here for page {n} of the plants notes.\nMade with Xodo PDF Reader and Editor\n{n}" for n in range(1, 5)]
+    text = _strip_page_furniture(pages)
+    assert "Xodo" not in text and "plants" in text
+    assert not any(line.strip().isdigit() for line in text.splitlines())

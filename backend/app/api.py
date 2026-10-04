@@ -63,9 +63,15 @@ class PackEdit(BaseModel):
     notes: str
 
 
+class MissedCard(BaseModel):
+    front: str
+    back: str
+
+
 class QuizAttempt(BaseModel):
     score: int
     total: int
+    missed: list[MissedCard] = []
 
 
 def _pack_or_404(pack_id):
@@ -94,7 +100,7 @@ def status():
     return {"ai_enabled": ai_generator.is_enabled()}
 
 
-def _cards_for(pack):
+def _base_cards_for(pack):
     """Flashcards for a pack. AI cards are generated once and cached so their
     review history stays attached to stable keys."""
     if pack["use_ai"] and ai_generator.is_enabled():
@@ -106,6 +112,17 @@ def _cards_for(pack):
             save_generated(pack["id"], "flashcards", cards)
             return cards
     return generate_flashcards(pack["notes"])
+
+
+def _cards_for(pack):
+    """Generated cards plus any quiz questions the student got wrong."""
+    cards = list(_base_cards_for(pack))
+    seen = {card["front"] for card in cards}
+    for card in get_generated(pack["id"], "missed") or []:
+        if card["front"] not in seen:
+            cards.append(card)
+            seen.add(card["front"])
+    return cards
 
 
 @app.post("/api/packs", status_code=201)
@@ -200,6 +217,15 @@ def save_quiz_attempt(pack_id: int, attempt: QuizAttempt):
     if attempt.total < 1 or not 0 <= attempt.score <= attempt.total:
         raise HTTPException(400, "Invalid quiz score.")
     record_quiz_attempt(pack_id, attempt.score, attempt.total)
+    if attempt.missed:
+        missed = get_generated(pack_id, "missed") or []
+        known = {card["front"] for card in missed}
+        for card in attempt.missed:
+            front, back = card.front.strip(), card.back.strip()
+            if front and back and front not in known:
+                missed.append({"front": front, "back": back})
+                known.add(front)
+        save_generated(pack_id, "missed", missed[-30:])
 
 
 @app.get("/api/packs/{pack_id}/progress")
