@@ -1,0 +1,141 @@
+"""HTTP API for the AI Study Companion. The frontend talks to this over JSON."""
+
+import hashlib
+import tempfile
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from document_reader import extract_document_text
+from flashcard_generator import generate_flashcards
+from quiz_generator import QUESTION_COUNT, generate_quiz_questions
+from study_guide import generate_study_guide
+from study_storage import (
+    delete_study_pack,
+    get_flashcard_reviews,
+    get_study_pack,
+    initialize_library,
+    list_study_packs,
+    record_flashcard_review,
+    save_study_pack,
+)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    initialize_library()
+    yield
+
+
+app = FastAPI(title="AI Study Companion API", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5500", "http://127.0.0.1:5500"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class ReviewRequest(BaseModel):
+    card_key: str
+    remembered: bool
+
+
+def _pack_or_404(pack_id):
+    pack = get_study_pack(pack_id)
+    if not pack:
+        raise HTTPException(404, "Study pack not found.")
+    return pack
+
+
+def _card_key(card):
+    return hashlib.sha256(f"{card['front']}\0{card['back']}".encode("utf-8")).hexdigest()
+
+
+@app.post("/api/packs", status_code=201)
+async def create_pack(
+    subject: str = Form(...),
+    topic: str = Form(...),
+    notes: str = Form(""),
+    file: Optional[UploadFile] = File(None),
+):
+    if not subject.strip():
+        raise HTTPException(400, "Choose a subject area first.")
+    if not topic.strip():
+        raise HTTPException(400, "Enter a topic first.")
+    has_file = file is not None and bool(file.filename)
+    if has_file and notes.strip():
+        raise HTTPException(400, "Please paste notes or upload a file, not both.")
+
+    if has_file:
+        suffix = Path(file.filename).suffix.lower()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / f"uploaded_notes{suffix}"
+            path.write_bytes(await file.read())
+            try:
+                source_notes = extract_document_text(str(path))
+            except (FileNotFoundError, ValueError) as error:
+                raise HTTPException(400, f"Could not read those notes: {error}")
+    else:
+        source_notes = notes.strip()
+    if not source_notes:
+        raise HTTPException(400, "Paste some notes or upload a document first.")
+
+    guide = generate_study_guide(topic.strip(), source_notes)
+    pack_id = save_study_pack(subject.strip(), topic.strip(), source_notes, guide)
+    return get_study_pack(pack_id)
+
+
+@app.get("/api/packs")
+def list_packs():
+    return list_study_packs()
+
+
+@app.get("/api/packs/{pack_id}")
+def get_pack(pack_id: int):
+    return _pack_or_404(pack_id)
+
+
+@app.delete("/api/packs/{pack_id}", status_code=204)
+def remove_pack(pack_id: int):
+    _pack_or_404(pack_id)
+    delete_study_pack(pack_id)
+
+
+@app.post("/api/packs/{pack_id}/quiz")
+def make_quiz(pack_id: int):
+    questions = generate_quiz_questions(_pack_or_404(pack_id)["notes"])
+    if not questions:
+        raise HTTPException(
+            422,
+            "I need at least five key points with different ending words "
+            "to make a five-question quiz.",
+        )
+    return {"count": QUESTION_COUNT, "questions": questions}
+
+
+@app.get("/api/packs/{pack_id}/flashcards")
+def due_flashcards(pack_id: int):
+    cards = generate_flashcards(_pack_or_404(pack_id)["notes"])
+    if not cards:
+        raise HTTPException(422, "Add a few complete key points before making flashcards.")
+    reviews = get_flashcard_reviews(pack_id)
+    now = datetime.now().astimezone()
+    due = []
+    for card in cards:
+        key = _card_key(card)
+        state = reviews.get(key)
+        if state is None or datetime.fromisoformat(state["due_at"]) <= now:
+            due.append({**card, "review_key": key})
+    return {"total": len(cards), "due": due}
+
+
+@app.post("/api/packs/{pack_id}/flashcards/review", status_code=204)
+def review_flashcard(pack_id: int, review: ReviewRequest):
+    _pack_or_404(pack_id)
+    record_flashcard_review(pack_id, review.card_key, review.remembered)

@@ -1,0 +1,58 @@
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+
+import study_storage  # noqa: E402
+import api  # noqa: E402
+
+NOTES = (
+    "Plants make food using sunlight. Chlorophyll absorbs light energy. "
+    "Water enters through the roots. Oxygen is released during photosynthesis. "
+    "Glucose stores chemical energy. Carbon dioxide enters the leaves."
+)
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(study_storage, "DATABASE_PATH", tmp_path / "test.sqlite3")
+    with TestClient(api.app) as test_client:
+        yield test_client
+
+
+def create(client, **overrides):
+    data = {"subject": "Natural sciences", "topic": "Photosynthesis", "notes": NOTES}
+    data.update(overrides)
+    return client.post("/api/packs", data=data)
+
+
+def test_create_list_get_delete(client):
+    response = create(client)
+    assert response.status_code == 201
+    pack = response.json()
+    assert "STUDY GUIDE: Photosynthesis" in pack["guide"]
+    assert client.get("/api/packs").json()[0]["id"] == pack["id"]
+    assert client.get(f"/api/packs/{pack['id']}").json()["topic"] == "Photosynthesis"
+    assert client.delete(f"/api/packs/{pack['id']}").status_code == 204
+    assert client.get(f"/api/packs/{pack['id']}").status_code == 404
+
+
+def test_validation(client):
+    assert create(client, topic=" ").status_code == 400
+    assert create(client, notes=" ").status_code == 400
+
+
+def test_quiz_and_flashcard_review(client):
+    pack_id = create(client).json()["id"]
+    quiz = client.post(f"/api/packs/{pack_id}/quiz")
+    assert quiz.status_code == 200 and len(quiz.json()["questions"]) == 5
+
+    cards = client.get(f"/api/packs/{pack_id}/flashcards").json()["due"]
+    assert cards
+    key = cards[0]["review_key"]
+    client.post(f"/api/packs/{pack_id}/flashcards/review", json={"card_key": key, "remembered": True})
+    remaining = client.get(f"/api/packs/{pack_id}/flashcards").json()["due"]
+    assert key not in [c["review_key"] for c in remaining]

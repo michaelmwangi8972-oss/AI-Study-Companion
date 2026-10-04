@@ -16,19 +16,30 @@ py -m venv .venv
 ## Run
 
 ```powershell
-.\.venv\Scripts\python.exe app\main.py
+.\.venv\Scripts\python.exe backendpp\main.py
 ```
 
 Enter a topic. Then provide a `.docx` or text-based `.pdf` path, or press Enter to paste notes. Guides are saved under `guides/`; you can take a five-question multiple-choice quiz and review up to ten flashcards from the notes.
 
 ## Browser app
 
-Start the local browser interface:
+The project is split into a backend and a frontend:
+
+- `backend/` - FastAPI JSON API (`backend/app/api.py`), study logic, and the local SQLite library.
+- `frontend/` - static HTML/CSS/JS, no build step. It only talks to the API.
+
+Run each in its own terminal:
 
 ```powershell
-.\.venv\Scripts\python.exe -m streamlit run app\web_app.py
+# Backend API on http://127.0.0.1:8000 (docs at /docs)
+.\.venv\Scripts\python.exe -m uvicorn api:app --app-dir backendpp --port 8000
+
+# Frontend on http://localhost:5500
+.\.venv\Scripts\python.exe -m http.server 5500 --directory frontend
 ```
 
-The browser app lets students choose a subject, enter a topic, and paste or upload their own notes. It creates a downloadable study guide, a five-question quiz, and flashcards. Study packs are saved in a local library on the same computer, using SQLite. The `data/` folder is excluded from Git so personal notes are not pushed to GitHub. Future work may add video explanations based on the student's notes.
+Run the tests with `.\.venv\Scripts\python.exe -m pytest backend	ests`.
+
+Students choose a subject, enter a topic, and paste or upload notes to get a downloadable study guide, a five-question quiz, and spaced-repetition flashcards. Packs can be reopened or deleted from the library. They are stored in SQLite under `data/`, which is excluded from Git so personal notes are not pushed to GitHub. Future work may add video explanations based on the student's notes.
 
 Scanned PDFs that contain only images need OCR, which is not included yet.

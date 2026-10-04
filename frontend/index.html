@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Study Companion</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main>
+  <header class="hero">
+    <div class="eyebrow">YOUR PERSONAL LEARNING SPACE</div>
+    <h1>Study smarter, one topic at a time.</h1>
+    <p>Bring your class notes. Get a clear study guide, then practice with a quiz and flashcards.</p>
+  </header>
+
+  <section>
+    <h2>1. Choose your subject</h2>
+    <div id="subjects" class="subjects"></div>
+    <input id="custom-subject" type="text" placeholder="Type any subject or course name" hidden>
+  </section>
+
+  <section>
+    <h2>2. Add your topic and notes</h2>
+    <form id="pack-form" class="card">
+      <label>What topic are you studying?
+        <input name="topic" type="text" placeholder="For example: photosynthesis, calculus, or world history">
+      </label>
+      <label>Paste your notes
+        <textarea name="notes" rows="8" placeholder="Paste class notes here, or upload a file below."></textarea>
+      </label>
+      <label>Or upload a Word (.docx) or text-based PDF (.pdf) file
+        <input name="file" type="file" accept=".docx,.pdf">
+      </label>
+      <button type="submit" class="primary">✨ Create my study guide</button>
+      <p id="form-error" class="error" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="pack-section" hidden>
+    <h2>3. Your study pack</h2>
+    <div class="card">
+      <nav class="tabs">
+        <button data-tab="guide" class="active">📘 Study guide</button>
+        <button data-tab="quiz">🧠 Quiz</button>
+        <button data-tab="cards">🗂️ Flashcards</button>
+      </nav>
+      <div id="tab-guide" class="tab">
+        <p id="pack-meta" class="muted"></p>
+        <pre id="guide-text"></pre>
+        <button id="download" type="button">⬇️ Download study guide</button>
+      </div>
+      <div id="tab-quiz" class="tab" hidden></div>
+      <div id="tab-cards" class="tab" hidden></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>📚 My Study Library</h2>
+    <div id="library"></div>
+  </section>
+
+  <p class="muted">Scanned PDFs made only of images need OCR, which is not included yet.</p>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

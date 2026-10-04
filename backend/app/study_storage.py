@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 
-DATABASE_PATH = Path(__file__).resolve().parent.parent / "data" / "study_library.sqlite3"
+DATABASE_PATH = Path(__file__).resolve().parents[2] / "data" / "study_library.sqlite3"
 
 
 def _connect():
@@ -101,3 +101,10 @@ def record_flashcard_review(pack_id, card_key, remembered):
                  due_at = excluded.due_at""",
             (pack_id, card_key, repetitions, interval_minutes, due_at),
         )
+
+
+def delete_study_pack(pack_id):
+    with _connect() as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("DELETE FROM flashcard_reviews WHERE pack_id = ?", (pack_id,))
+        connection.execute("DELETE FROM study_packs WHERE id = ?", (pack_id,))
