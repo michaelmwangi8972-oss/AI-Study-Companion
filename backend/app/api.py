@@ -32,6 +32,7 @@ from study_storage import (
     record_flashcard_review,
     save_generated,
     save_study_pack,
+    update_study_pack,
 )
 
 
@@ -53,6 +54,12 @@ app.add_middleware(
 class ReviewRequest(BaseModel):
     card_key: str
     remembered: bool
+
+
+class PackEdit(BaseModel):
+    subject: str = ""
+    topic: str
+    notes: str
 
 
 class QuizAttempt(BaseModel):
@@ -136,6 +143,21 @@ def list_packs():
 @app.get("/api/packs/{pack_id}")
 def get_pack(pack_id: int):
     return _pack_or_404(pack_id)
+
+
+@app.put("/api/packs/{pack_id}")
+def edit_pack(pack_id: int, edit: PackEdit):
+    pack = _pack_or_404(pack_id)
+    subject = edit.subject.strip() or pack["subject"]
+    topic, notes = edit.topic.strip(), edit.notes.strip()
+    if not topic:
+        raise HTTPException(400, "Enter a topic first.")
+    if not notes:
+        raise HTTPException(400, "Notes can't be empty.")
+    use_ai = bool(pack["use_ai"]) and ai_generator.is_enabled()
+    guide = (use_ai and ai_generator.study_guide(topic, notes)) or generate_study_guide(topic, notes)
+    update_study_pack(pack_id, subject, topic, notes, guide)
+    return get_study_pack(pack_id)
 
 
 @app.delete("/api/packs/{pack_id}", status_code=204)

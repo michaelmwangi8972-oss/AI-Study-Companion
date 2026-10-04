@@ -215,8 +215,36 @@ function renderGuide(text) {
   });
 }
 
+const editForm = $("edit-form");
+$("edit-pack").onclick = () => {
+  editForm.elements.topic.value = state.pack.topic;
+  editForm.elements.notes.value = state.pack.notes;
+  $("edit-error").textContent = "";
+  editForm.hidden = !editForm.hidden;
+  if (!editForm.hidden) editForm.elements.notes.focus();
+};
+$("cancel-edit").onclick = () => (editForm.hidden = true);
+editForm.onsubmit = async (event) => {
+  event.preventDefault();
+  const topic = editForm.elements.topic.value.trim(), notes = editForm.elements.notes.value.trim();
+  const error = $("edit-error");
+  if (!topic) return (error.textContent = "Enter a topic first.");
+  if (!notes) return (error.textContent = "Notes can't be empty.");
+  try {
+    const pack = await withBusy($("save-edit"), "Regenerating…", () =>
+      api("/packs/" + state.pack.id, {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic, notes }),
+      }));
+    toast("Pack updated ✅");
+    await loadLibrary();
+    openPack(pack);
+  } catch (e) { error.textContent = e.message; }
+};
+
 function openPack(pack) {
   state.pack = pack;
+  editForm.hidden = true;
   state.cardSession = null;
   $("pack-section").hidden = false;
   $("pack-title").textContent = pack.topic;

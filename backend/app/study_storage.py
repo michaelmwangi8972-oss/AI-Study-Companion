@@ -164,3 +164,14 @@ def save_generated(pack_id, kind, payload):
             "INSERT OR REPLACE INTO generated (pack_id, kind, payload) VALUES (?, ?, ?)",
             (pack_id, kind, json.dumps(payload)),
         )
+
+
+def update_study_pack(pack_id, subject, topic, notes, guide):
+    """Replace a pack's content. Cached AI cards are dropped; review history is
+    kept, and still applies to any card whose text did not change."""
+    with _connect() as connection:
+        connection.execute(
+            "UPDATE study_packs SET subject = ?, topic = ?, notes = ?, guide = ? WHERE id = ?",
+            (subject, topic, notes, guide, pack_id),
+        )
+        connection.execute("DELETE FROM generated WHERE pack_id = ?", (pack_id,))

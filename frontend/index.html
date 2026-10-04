@@ -67,7 +67,19 @@
           <h2 id="pack-title"></h2>
           <p id="pack-meta" class="hint"></p>
         </div>
+        <button id="edit-pack" class="btn" type="button">✏️ Edit notes</button>
       </div>
+      <form id="edit-form" class="edit-form" hidden>
+        <label>Topic <input name="topic" type="text" maxlength="120"></label>
+        <label>Notes <textarea name="notes" rows="10"></textarea>
+          <span class="hint">Saving rebuilds the guide, quiz and flashcards from these notes. Progress on flashcards you didn't change is kept.</span>
+        </label>
+        <div class="row">
+          <button type="submit" class="btn primary" id="save-edit">Save and regenerate</button>
+          <button type="button" class="btn" id="cancel-edit">Cancel</button>
+        </div>
+        <p id="edit-error" class="error" role="alert"></p>
+      </form>
       <div id="stats" class="stats"></div>
       <div class="tabs" role="tablist">
         <button role="tab" data-tab="guide" class="active">📘 Guide</button>

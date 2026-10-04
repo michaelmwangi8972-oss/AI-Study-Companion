@@ -104,3 +104,21 @@ def test_quiz_blanks_meaningful_terms(client):
     for q in questions:
         assert "_____" in q["question"] and q["answer"] in q["choices"]
         assert len(set(q["choices"])) == 4 and q["answer"].isdigit()
+
+
+def test_edit_pack_regenerates_and_keeps_progress(client):
+    pack_id = create(client).json()["id"]
+    key = client.get(f"/api/packs/{pack_id}/flashcards").json()["due"][0]["review_key"]
+    client.post(f"/api/packs/{pack_id}/flashcards/review", json={"card_key": key, "remembered": True})
+
+    new_notes = NOTES + " Stomata open to let gases pass."
+    response = client.put(f"/api/packs/{pack_id}", json={"topic": "Plants", "notes": new_notes})
+    assert response.status_code == 200
+    pack = response.json()
+    assert pack["topic"] == "Plants" and "Stomata" in pack["guide"]
+    assert pack["subject"] == "Natural sciences"  # blank subject keeps the old one
+
+    due = client.get(f"/api/packs/{pack_id}/flashcards").json()["due"]
+    assert key not in [c["review_key"] for c in due]  # unchanged card keeps its progress
+    assert client.put(f"/api/packs/{pack_id}", json={"topic": " ", "notes": "x"}).status_code == 400
+    assert client.put("/api/packs/999", json={"topic": "a", "notes": "b"}).status_code == 404
