@@ -1,5 +1,6 @@
 import re
 
+from quiz_generator import blank_sentence
 from study_guide import extract_key_points
 
 
@@ -40,12 +41,11 @@ def generate_flashcards(notes, limit=10):
                 match = None
 
         if not match:
-            words = point.rstrip(".!?").split()
-            if len(words) < 4:
+            blanked = blank_sentence(point)
+            if not blanked:
                 continue
-
-            front = f"Complete this key point: {' '.join(words[:-1])} _____"
-            flashcards.append({"front": front, "back": point})
+            text, answer = blanked
+            flashcards.append({"front": f"Fill in the blank: {text}", "back": answer})
 
         if len(flashcards) == limit:
             break

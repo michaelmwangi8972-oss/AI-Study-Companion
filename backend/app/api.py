@@ -150,14 +150,13 @@ def make_quiz(pack_id: int):
     questions = pack["use_ai"] and ai_generator.quiz(pack["notes"])
     if not questions:
         questions = [
-            {**q, "question": f"Complete this key point: {q['question']} _____"}
+            {**q, "question": f"Fill in the blank: {q['question']}"}
             for q in generate_quiz_questions(pack["notes"])
         ]
     if not questions:
         raise HTTPException(
             422,
-            "I need at least five key points with different ending words "
-            "to make a five-question quiz.",
+            "I need at least five complete sentences to make a five-question quiz.",
         )
     return {"count": QUESTION_COUNT, "questions": questions}
 

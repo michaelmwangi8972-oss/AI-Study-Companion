@@ -10,6 +10,22 @@ const SUBJECTS = [
   ["Other / general", "✨"],
 ];
 
+const TOPICS = {
+  "Mathematics": ["Algebra", "Geometry", "Trigonometry", "Calculus", "Statistics", "Probability", "Linear algebra", "Number theory"],
+  "Natural sciences": ["Photosynthesis", "Cell biology", "Genetics", "Chemical reactions", "Periodic table", "Newton's laws", "Electricity", "Ecosystems"],
+  "Computer science and technology": ["Algorithms", "Data structures", "Databases", "Networking", "Operating systems", "Web development", "Machine learning", "Cybersecurity"],
+  "Engineering": ["Statics", "Thermodynamics", "Circuits", "Materials", "Fluid mechanics", "Control systems", "Engineering design", "Project management"],
+  "Health and medicine": ["Anatomy", "Physiology", "Pharmacology", "Nutrition", "Public health", "Microbiology", "First aid", "Mental health"],
+  "History": ["Ancient Rome", "Ancient Egypt", "The Middle Ages", "The Renaissance", "Industrial Revolution", "World War I", "World War II", "The Cold War"],
+  "Geography and environment": ["Climate change", "Plate tectonics", "Water cycle", "Population", "Urbanization", "Biodiversity", "Renewable energy", "Map skills"],
+  "Social sciences": ["Psychology basics", "Sociology", "Political systems", "Research methods", "Anthropology", "Human development", "Social influence", "Cognitive biases"],
+  "Business and economics": ["Supply and demand", "Accounting basics", "Marketing", "Inflation", "Entrepreneurship", "Financial statements", "Microeconomics", "Macroeconomics"],
+  "Law": ["Contract law", "Criminal law", "Constitutional law", "Tort law", "Property law", "Legal systems", "Human rights", "Evidence"],
+  "Languages": ["Grammar", "Vocabulary", "Verb tenses", "Pronunciation", "Common phrases", "Reading comprehension", "Writing", "Translation"],
+  "Literature": ["Poetry analysis", "Shakespeare", "The novel", "Literary devices", "Themes and symbols", "Character analysis", "Essay writing", "Drama"],
+  "Arts and music": ["Music theory", "Art history", "Color theory", "Composition", "Film studies", "Design principles", "Instruments", "Famous artists"],
+};
+
 const $ = (id) => document.getElementById(id);
 const state = { subject: null, pack: null, packs: [], aiEnabled: false, cardSession: null };
 
@@ -81,12 +97,47 @@ function renderSubjects() {
     return chip;
   }));
   $("custom-subject").hidden = state.subject !== "Other / general";
+  renderTopicPicker();
+}
+
+function renderTopicPicker() {
+  const topics = TOPICS[state.subject];
+  const picker = $("topic-picker");
+  picker.hidden = !topics;
+  if (!topics) return;
+  $("picker-subject").textContent = state.subject.toLowerCase();
+  const current = form.elements.topic.value.trim().toLowerCase();
+  $("topic-chips").replaceChildren(...topics.map((topic) => {
+    const chip = el("button", { type: "button", className: "chip", textContent: topic });
+    chip.setAttribute("role", "radio");
+    chip.setAttribute("aria-checked", String(topic.toLowerCase() === current));
+    chip.onclick = () => {
+      form.elements.topic.value = topic;
+      renderTopicPicker();
+      form.elements.notes.focus();
+    };
+    return chip;
+  }));
+
+  const saved = state.packs.filter((p) => p.subject === state.subject);
+  const box = $("subject-packs");
+  box.replaceChildren();
+  if (saved.length) {
+    box.append(el("div", { className: "picker-title" }, `Your saved ${state.subject.toLowerCase()} packs`));
+    saved.slice(0, 5).forEach((p) => {
+      const row = el("button", { type: "button", className: "mini" }, el("span", {}, p.topic),
+        el("span", { className: "hint" }, formatDate(p.created_at)));
+      row.onclick = async () => { try { openPack(await api("/packs/" + p.id)); } catch (e) { toast(e.message); } };
+      box.append(row);
+    });
+  }
 }
 const currentSubject = () =>
   state.subject === "Other / general" ? $("custom-subject").value.trim() : state.subject;
 
 // --- Notes input ------------------------------------------------------
 const form = $("pack-form");
+form.elements.topic.oninput = renderTopicPicker;
 form.elements.notes.oninput = () => {
   const words = form.elements.notes.value.trim().split(/\s+/).filter(Boolean).length;
   $("notes-count").textContent = `${words} word${words === 1 ? "" : "s"}`;
@@ -349,6 +400,7 @@ async function loadLibrary() {
   try {
     state.packs = await api("/packs");
     renderLibrary();
+    renderTopicPicker();
   } catch (e) {
     $("library").replaceChildren(el("p", { className: "error" }, e.message));
   }

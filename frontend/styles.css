@@ -51,6 +51,14 @@ textarea { resize: vertical; }
 .chip:hover { border-color: var(--brand); }
 .chip[aria-checked=true] { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
 
+.topic-picker { margin-top: 1rem; padding: 1rem; border-radius: 14px; background: var(--soft); animation: fade .2s ease; }
+.picker-title { font-weight: 650; font-size: .92rem; }
+.topic-picker .chip { background: var(--card); }
+.subject-packs { margin-top: .9rem; }
+.subject-packs .picker-title { margin-bottom: .3rem; }
+.mini { display: flex; justify-content: space-between; gap: .5rem; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .45rem .7rem; margin: .3rem 0; cursor: pointer; }
+.mini:hover { border-color: var(--brand); }
+@keyframes fade { from { opacity: 0; transform: translateY(-4px); } }
 .or { text-align: center; color: var(--muted); font-size: .8rem; margin: -.3rem 0 .7rem; }
 .dropzone { display: grid; gap: .2rem; text-align: center; padding: 1.2rem; border: 2px dashed var(--line); border-radius: 14px; cursor: pointer; margin-bottom: 1.1rem; }
 .dropzone:hover, .dropzone.over { border-color: var(--brand); background: var(--soft); }

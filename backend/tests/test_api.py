@@ -90,3 +90,17 @@ def test_ai_path_with_fake_generator(client, monkeypatch):
     assert pack["guide"] == "AI GUIDE" and pack["use_ai"] == 1
     due = client.get(f"/api/packs/{pack['id']}/flashcards").json()["due"]
     assert [c["front"] for c in due] == ["Q0", "Q1", "Q2"]
+
+
+def test_quiz_blanks_meaningful_terms(client):
+    notes = (
+        "Rome was founded in 753 BC. The Republic began in 509 BC. "
+        "Caesar crossed the Rubicon in 49 BC. Augustus became emperor in 27 BC. "
+        "The empire split in 395 AD."
+    )
+    pack_id = create(client, notes=notes).json()["id"]
+    questions = client.post(f"/api/packs/{pack_id}/quiz").json()["questions"]
+    assert len(questions) == 5
+    for q in questions:
+        assert "_____" in q["question"] and q["answer"] in q["choices"]
+        assert len(set(q["choices"])) == 4 and q["answer"].isdigit()
