@@ -88,9 +88,11 @@ textarea { resize: vertical; }
 .tabs button { font: inherit; font-weight: 650; padding: .6rem .9rem; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .tabs button.active { color: var(--brand); border-bottom-color: var(--brand); }
 
-.guide h3 { font-size: .85rem; letter-spacing: .08em; color: var(--brand); margin: 1.2rem 0 .4rem; }
-.guide h3:first-child { margin-top: 0; font-size: 1.15rem; letter-spacing: 0; color: var(--ink); }
-.guide ul { margin: 0; padding-left: 1.2rem; }
+.guide h3 { font-size: .85rem; letter-spacing: .08em; color: var(--brand); margin: 1.6rem 0 .5rem; padding-bottom: .3rem; border-bottom: 2px solid var(--soft); }
+.guide .guide-title { font-size: 1.35rem; margin: 0 0 .2rem; }
+.guide ul, .guide ol { margin: 0; padding-left: 1.3rem; }
+.guide li::marker { color: var(--brand); font-weight: 700; }
+.guide li { margin: .45rem 0; }
 .guide li, .guide p { margin: .3rem 0; }
 
 .question { border: 1px solid var(--line); border-radius: 14px; padding: 1rem; margin-bottom: .8rem; }

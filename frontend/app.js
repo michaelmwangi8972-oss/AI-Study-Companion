@@ -199,48 +199,29 @@ form.onsubmit = async (event) => {
 function renderGuide(text) {
   const box = $("guide-text");
   box.replaceChildren();
-  let list = null;
+  let list = null, section = "";
   text.split("\n").forEach((raw, i) => {
     const line = raw.trim();
     if (!line) { list = null; return; }
     const bullet = line.match(/^[-*•]\s+(.*)/);
-    if (bullet) {
-      if (!list) box.append((list = el("ul")));
-      list.append(el("li", {}, bullet[1]));
+    const numbered = line.match(/^\d+[.)]\s+(.*)/);
+    if (bullet || numbered) {
+      const tag = numbered ? "ol" : "ul";
+      if (!list || list.tagName.toLowerCase() !== tag) box.append((list = el(tag)));
+      const content = (bullet || numbered)[1];
+      const term = section === "KEY TERMS" && content.match(/^([^:]{2,60}):\s+(.*)$/);
+      list.append(term ? el("li", {}, el("strong", {}, term[1] + ": "), term[2]) : el("li", {}, content));
       return;
     }
     list = null;
-    const heading = line.endsWith(":") || (line === line.toUpperCase() && /[A-Z]/.test(line)) || i === 0;
-    box.append(heading ? el("h3", {}, line.replace(/:$/, "")) : el("p", {}, line));
+    if (i === 0) { box.append(el("h2", { className: "guide-title" }, line.replace(/^STUDY GUIDE:\s*/i, ""))); return; }
+    const heading = line.endsWith(":") || (line === line.toUpperCase() && /[A-Z]/.test(line));
+    if (heading) {
+      section = line.replace(/:$/, "").toUpperCase();
+      box.append(el("h3", {}, line.replace(/:$/, "")));
+    } else box.append(el("p", {}, line));
   });
 }
-
-const editForm = $("edit-form");
-$("edit-pack").onclick = () => {
-  editForm.elements.topic.value = state.pack.topic;
-  editForm.elements.notes.value = state.pack.notes;
-  $("edit-error").textContent = "";
-  editForm.hidden = !editForm.hidden;
-  if (!editForm.hidden) editForm.elements.notes.focus();
-};
-$("cancel-edit").onclick = () => (editForm.hidden = true);
-editForm.onsubmit = async (event) => {
-  event.preventDefault();
-  const topic = editForm.elements.topic.value.trim(), notes = editForm.elements.notes.value.trim();
-  const error = $("edit-error");
-  if (!topic) return (error.textContent = "Enter a topic first.");
-  if (!notes) return (error.textContent = "Notes can't be empty.");
-  try {
-    const pack = await withBusy($("save-edit"), "Regenerating…", () =>
-      api("/packs/" + state.pack.id, {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topic, notes }),
-      }));
-    toast("Pack updated ✅");
-    await loadLibrary();
-    openPack(pack);
-  } catch (e) { error.textContent = e.message; }
-};
 
 function openPack(pack) {
   state.pack = pack;
@@ -296,7 +277,7 @@ async function loadSummary() {
     const { points } = await api(`/packs/${pack.id}/summary`);
     if (state.pack !== pack) return;
     box.replaceChildren(points.length
-      ? el("ul", {}, ...points.map((p) => el("li", {}, p)))
+      ? el("ol", {}, ...points.map((p) => el("li", {}, p)))
       : el("p", { className: "hint" }, "There isn't enough text to summarise yet."));
   } catch (e) { box.replaceChildren(el("p", { className: "error" }, e.message)); }
 }

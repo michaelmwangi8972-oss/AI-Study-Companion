@@ -89,7 +89,41 @@ def readability(notes):
 
 
 def generate_study_guide(topic, notes):
-    key_points = readable_points(notes)
-    guide = f"STUDY GUIDE: {topic}\n\nKey points:\n"
-    guide += "\n".join(f"- {point}" for point in key_points)
-    return guide
+    """A sectioned plain-text guide: overview, key terms, key points, numbers, self-test."""
+    from flashcard_generator import definition_of, generate_flashcards
+    from summary import summarize
+
+    points = readable_points(notes)
+    sections = []
+
+    if len(points) > 3:
+        sections.append(("OVERVIEW", [" ".join(summarize(notes)[:2])], "text"))
+
+    terms, term_points = [], set()
+    for point in points:
+        definition = definition_of(point)
+        if definition and len(terms) < 8:
+            term, _, text = definition
+            terms.append(f"{term[:1].upper() + term[1:]}: {text.rstrip('.')}.")
+            term_points.add(point)
+    if terms:
+        sections.append(("KEY TERMS", terms, "bullets"))
+
+    remaining = [p for p in points if p not in term_points]
+    figures = [p for p in remaining if re.search(r"\d", p)][:8] if len(remaining) > 4 else []
+    others = [p for p in remaining if p not in figures]
+    if others:
+        sections.append(("KEY POINTS", others, "bullets"))
+    if figures:
+        sections.append(("NUMBERS AND DATES", figures, "bullets"))
+
+    questions = [card["front"] for card in generate_flashcards(notes)][:3]
+    if questions:
+        sections.append(("TEST YOURSELF", questions, "numbered"))
+
+    lines = [f"STUDY GUIDE: {topic}"]
+    for heading, items, style in sections:
+        lines += ["", heading]
+        for number, item in enumerate(items, start=1):
+            lines.append(item if style == "text" else f"{number}. {item}" if style == "numbered" else f"- {item}")
+    return "\n".join(lines)

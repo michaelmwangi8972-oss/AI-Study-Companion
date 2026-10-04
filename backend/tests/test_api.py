@@ -209,3 +209,22 @@ def test_pdf_page_furniture_removed():
     text = _strip_page_furniture(pages)
     assert "Xodo" not in text and "plants" in text
     assert not any(line.strip().isdigit() for line in text.splitlines())
+
+
+STRUCTURED_NOTES = (
+    "Photosynthesis is the process plants use to make food from sunlight. "
+    "Chlorophyll is the green pigment that absorbs light energy. "
+    "Water enters through the roots and travels to the leaves. "
+    "Carbon dioxide enters through the stomata. Oxygen is released as a by-product. "
+    "The light reactions happen in the thylakoids. "
+    "The process was first described in 1779 by Jan Ingenhousz."
+)
+
+
+def test_guide_is_sectioned(client):
+    guide = create(client, notes=STRUCTURED_NOTES, topic="Photosynthesis").json()["guide"]
+    order = [guide.index(h) for h in ("OVERVIEW", "KEY TERMS", "KEY POINTS", "NUMBERS AND DATES", "TEST YOURSELF")]
+    assert order == sorted(order)
+    assert "- Chlorophyll: the green pigment that absorbs light energy." in guide
+    assert "- The process was first described in 1779 by Jan Ingenhousz." in guide
+    assert "1. What is Photosynthesis?" in guide
