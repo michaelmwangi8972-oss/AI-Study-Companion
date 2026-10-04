@@ -83,6 +83,7 @@
       <div id="stats" class="stats"></div>
       <div class="tabs" role="tablist">
         <button role="tab" data-tab="guide" class="active">📘 Guide</button>
+        <button role="tab" data-tab="summary">📝 Summary</button>
         <button role="tab" data-tab="quiz">🧠 Quiz</button>
         <button role="tab" data-tab="cards">🗂️ Flashcards</button>
       </div>
@@ -92,6 +93,11 @@
           <button id="download" class="btn" type="button">⬇️ Download</button>
           <button id="copy" class="btn" type="button">📋 Copy</button>
         </div>
+      </div>
+      <div id="tab-summary" class="tab" role="tabpanel" hidden>
+        <p class="hint">The key ideas from your notes in a few lines.</p>
+        <div id="summary-text" class="guide"></div>
+        <div class="row"><button id="summary-pdf" class="btn primary" type="button">📄 Download summary PDF</button></div>
       </div>
       <div id="tab-quiz" class="tab" role="tabpanel" hidden></div>
       <div id="tab-cards" class="tab" role="tabpanel" hidden></div>

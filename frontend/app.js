@@ -264,7 +264,8 @@ function showTab(name) {
     button.classList.toggle("active", active);
     button.setAttribute("aria-selected", String(active));
   }
-  for (const id of ["guide", "quiz", "cards"]) $("tab-" + id).hidden = id !== name;
+  for (const id of ["guide", "summary", "quiz", "cards"]) $("tab-" + id).hidden = id !== name;
+  if (name === "summary") loadSummary();
 }
 document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
 
@@ -281,6 +282,25 @@ $("download").onclick = () => {
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText(state.pack.guide); toast("Copied to clipboard 📋"); }
   catch { toast("Couldn't copy — use Download instead."); }
+};
+
+async function loadSummary() {
+  const box = $("summary-text");
+  const pack = state.pack;
+  box.replaceChildren(el("p", { className: "hint" }, "Summarising…"));
+  try {
+    const { points } = await api(`/packs/${pack.id}/summary`);
+    if (state.pack !== pack) return;
+    box.replaceChildren(points.length
+      ? el("ul", {}, ...points.map((p) => el("li", {}, p)))
+      : el("p", { className: "hint" }, "There isn't enough text to summarise yet."));
+  } catch (e) { box.replaceChildren(el("p", { className: "error" }, e.message)); }
+}
+$("summary-pdf").onclick = async () => {
+  try {
+    const blob = await (await request(`/packs/${state.pack.id}/summary.pdf`)).blob();
+    saveBlob(blob, `${slug(state.pack.topic) || "summary"}_summary.pdf`);
+  } catch (e) { toast(e.message); }
 };
 
 async function loadProgress() {

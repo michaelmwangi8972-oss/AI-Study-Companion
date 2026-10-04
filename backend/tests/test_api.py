@@ -122,3 +122,18 @@ def test_edit_pack_regenerates_and_keeps_progress(client):
     assert key not in [c["review_key"] for c in due]  # unchanged card keeps its progress
     assert client.put(f"/api/packs/{pack_id}", json={"topic": " ", "notes": "x"}).status_code == 400
     assert client.put("/api/packs/999", json={"topic": "a", "notes": "b"}).status_code == 404
+
+
+LONG_NOTES = " ".join(
+    f"Topic number {i} explains concept {i} with detail about energy and plants." for i in range(1, 21)
+) + " Photosynthesis converts light energy into chemical energy inside plants."
+
+
+def test_summary_is_short_and_pdf_valid(client):
+    pack_id = create(client, notes=LONG_NOTES, topic="Plants – “energy”").json()["id"]
+    points = client.get(f"/api/packs/{pack_id}/summary").json()["points"]
+    assert 3 <= len(points) <= 6
+    assert sum(len(p) for p in points) <= 900
+    pdf = client.get(f"/api/packs/{pack_id}/summary.pdf")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    assert client.get("/api/packs/999/summary.pdf").status_code == 404

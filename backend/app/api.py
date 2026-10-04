@@ -20,6 +20,7 @@ from document_reader import extract_document_text
 from flashcard_generator import generate_flashcards
 from quiz_generator import QUESTION_COUNT, generate_quiz_questions
 from study_guide import generate_study_guide
+from summary import build_pdf, summarize
 from study_storage import (
     delete_study_pack,
     get_flashcard_reviews,
@@ -208,6 +209,38 @@ def pack_progress(pack_id: int):
         "cards_reviewed": len(reviewed),
         "cards_due": len(due),
     }
+
+
+def _summary_for(pack):
+    cached = get_generated(pack["id"], "summary")
+    if cached:
+        return cached
+    points = (
+        pack["use_ai"] and ai_generator.is_enabled()
+        and ai_generator.summary(pack["topic"], pack["notes"])
+    ) or summarize(pack["notes"])
+    if points:
+        save_generated(pack["id"], "summary", points)
+    return points
+
+
+@app.get("/api/packs/{pack_id}/summary")
+def get_summary(pack_id: int):
+    return {"points": _summary_for(_pack_or_404(pack_id))}
+
+
+@app.get("/api/packs/{pack_id}/summary.pdf")
+def get_summary_pdf(pack_id: int):
+    pack = _pack_or_404(pack_id)
+    points = _summary_for(pack)
+    if not points:
+        raise HTTPException(422, "There isn't enough text to summarise yet.")
+    name = "".join(c if c.isalnum() else "_" for c in pack["topic"]).strip("_") or "summary"
+    return Response(
+        build_pdf(pack["subject"], pack["topic"], points),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{name}_summary.pdf"'},
+    )
 
 
 @app.get("/api/packs/{pack_id}/flashcards")
