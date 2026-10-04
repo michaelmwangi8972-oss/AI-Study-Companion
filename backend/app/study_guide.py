@@ -33,16 +33,59 @@ def is_prose(sentence):
     return len(re.findall(r"[^\W\d_]{3,}", sentence)) >= 3
 
 
+MATH_RUN = 3  # this many symbol-like words in a row count as equation debris
+SHORT_WORDS = {
+    "a", "i", "am", "an", "as", "at", "be", "by", "do", "go", "he", "if", "in", "is",
+    "it", "me", "my", "no", "of", "ok", "on", "or", "so", "to", "up", "us", "we",
+    "bc", "ad", "ce", "bce",
+}
+LIST_MARKER = re.compile(r"(?<!\S)\(?[A-Za-z0-9]\)(?!\S)")  # "a)", "(b)", "2)"
+WORD_TOKEN = re.compile(r"[A-Za-z][A-Za-z'\u2019-]*[A-Za-z]")
+
+
+def _is_word(token):
+    core = token.strip(".,;:!?\"'\u201c\u201d")
+    bare = core.lstrip("(").rstrip(")")
+    if len(bare) >= 3:
+        core = bare
+    if core.casefold() in SHORT_WORDS:
+        return True
+    return len(core) >= 3 and WORD_TOKEN.fullmatch(core) is not None
+
+
+def clean_math_debris(text):
+    """Remove runs of equation fragments (stray letters, digits, symbols) that
+    PDFs turn into junk, keeping the surrounding sentences intact."""
+    cleaned_lines = []
+    for line in GARBLED.sub(" ", text).splitlines():
+        line = LIST_MARKER.sub(" ", line)
+        tokens = line.split()
+        kept, run = [], []
+        for token in tokens:
+            if _is_word(token):
+                if len(run) < MATH_RUN:
+                    kept.extend(run)
+                run = []
+                kept.append(token)
+            else:
+                run.append(token)
+        if len(run) < MATH_RUN:
+            kept.extend(run)
+        cleaned_lines.append(" ".join(kept))
+    return "\n".join(cleaned_lines)
+
+
 def readable_points(notes):
     """Key points that look like real sentences. Falls back to every point."""
-    points = extract_key_points(notes)
+    points = extract_key_points(clean_math_debris(notes))
     return [p for p in points if is_prose(p)] or points
 
 
 def readability(notes):
-    """Share (0-1) of the notes' sentences that read as normal text."""
-    points = extract_key_points(notes)
-    return sum(is_prose(p) for p in points) / len(points) if points else 1.0
+    """Share (0-1) of the notes that survives removing equation debris."""
+    original = len("".join(notes.split()))
+    kept = len("".join(clean_math_debris(notes).split()))
+    return min(1.0, kept / original) if original else 1.0
 
 
 def generate_study_guide(topic, notes):

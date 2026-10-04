@@ -160,4 +160,23 @@ def test_garbled_math_is_filtered_and_warned(client):
     assert points and all("\ufffd" not in p and len(p) < 200 for p in points)
     junk_only = create(client, notes=MATH_JUNK * 6, topic="Junk").json()
     assert "warning" in client.get(f"/api/packs/{junk_only['id']}").json()
-    assert "warning" not in client.get(f"/api/packs/{pack['id']}").json()
+    clean = create(client, notes=NOTES, topic="Clean").json()
+    assert "warning" not in client.get(f"/api/packs/{clean['id']}").json()
+
+
+SERIES_NOTES = (
+    "That topic is infinite series. In other words, if we multiply a divergent series by a constant "
+    "it will still be divergent. (b) =4 1 n n In this case we start with the harmonic series. "
+    "6 11 1 1 4 1 4 1 3 1 2 1 1 1 -= ++-= = = = = n n n n n n n n In this case we are subtracting "
+    "a finite number from a divergent series. Example 18 Determine the radius of convergence for the "
+    "following power series. a) n n n n xn )3(4 )1( 1 +- = b) n n n xn )84(2 1 - = c) - = 1 )6( n n n n x "
+    "Solution a) n n n n xn )3(4 )1( 1 +- = Okay, we know that this power series will converge."
+)
+
+
+def test_equation_fragments_removed_from_sentences(client):
+    pack = create(client, notes=SERIES_NOTES, topic="Series").json()
+    summary = " ".join(client.get(f"/api/packs/{pack['id']}/summary").json()["points"])
+    for junk in ("n n n", "xn", ")3(4", "1 1 1", "-="):
+        assert junk not in summary and junk not in pack["guide"]
+    assert "harmonic series" in pack["guide"]

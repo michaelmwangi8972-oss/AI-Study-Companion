@@ -222,7 +222,7 @@ def pack_progress(pack_id: int):
 
 
 def _summary_for(pack):
-    cached = get_generated(pack["id"], "summary")
+    cached = get_generated(pack["id"], "summary2")
     if cached:
         return cached
     points = (
@@ -230,7 +230,7 @@ def _summary_for(pack):
         and ai_generator.summary(pack["topic"], pack["notes"])
     ) or summarize(pack["notes"])
     if points:
-        save_generated(pack["id"], "summary", points)
+        save_generated(pack["id"], "summary2", points)
     return points
 
 

@@ -4,6 +4,8 @@ from pathlib import Path
 from docx import Document
 from pypdf import PdfReader
 
+from study_guide import clean_math_debris
+
 
 def extract_document_text(file_path):
     path = Path(file_path.strip().strip('"').strip("'"))
@@ -37,4 +39,11 @@ def extract_document_text(file_path):
             "No selectable text was found. Scanned PDFs need OCR, which isn't included yet."
         )
 
-    return text
+    cleaned = clean_math_debris(text).strip()
+    if not cleaned:
+        raise ValueError(
+            "This document is mostly equations or symbols, which can't be read as text. "
+            "Paste the key ideas as plain sentences instead."
+        )
+
+    return cleaned
