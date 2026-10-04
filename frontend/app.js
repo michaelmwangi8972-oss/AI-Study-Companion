@@ -277,9 +277,11 @@ function saveBlob(blob, name) {
   link.click();
   URL.revokeObjectURL(link.href);
 }
-$("download").onclick = () => {
-  const { subject, topic, guide } = state.pack;
-  saveBlob(new Blob([guide], { type: "text/plain" }), `${slug(subject)}_${slug(topic) || "study_guide"}_study_guide.txt`);
+$("download").onclick = async () => {
+  try {
+    const blob = await (await request(`/packs/${state.pack.id}/guide.pdf`)).blob();
+    saveBlob(blob, `${slug(state.pack.subject)}_${slug(state.pack.topic) || "study_guide"}_study_guide.pdf`);
+  } catch (e) { toast(e.message); }
 };
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText(state.pack.guide); toast("Copied to clipboard 📋"); }

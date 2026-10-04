@@ -62,3 +62,44 @@ def build_pdf(subject, topic, points):
         pdf.multi_cell(0, 7, _latin1(f"-  {point}"), new_x="LMARGIN", new_y="NEXT")
         pdf.ln(2)
     return bytes(pdf.output())
+
+
+def build_guide_pdf(subject, topic, guide):
+    """Render the study guide text as a PDF with headings and bullets."""
+    pdf = FPDF()
+    pdf.set_auto_page_break(auto=True, margin=18)
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 20)
+    pdf.multi_cell(0, 10, _latin1(topic), new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "", 11)
+    pdf.set_text_color(110, 110, 130)
+    pdf.cell(0, 8, _latin1(f"{subject}  -  Study guide"), new_x="LMARGIN", new_y="NEXT")
+    pdf.set_text_color(0, 0, 0)
+    pdf.ln(3)
+
+    lines = [line.strip() for line in guide.splitlines()]
+    if lines and lines[0].upper().startswith("STUDY GUIDE"):
+        lines = lines[1:]  # the title is already printed above
+    for line in lines:
+        if not line:
+            continue
+        pdf.set_x(pdf.l_margin)
+        bullet = re.match(r"^[-*\u2022]\s+(.*)", line)
+        is_heading = not bullet and (
+            line.endswith(":") or (line == line.upper() and any(c.isalpha() for c in line))
+        )
+        if is_heading:
+            pdf.ln(3)
+            pdf.set_font("Helvetica", "B", 13)
+            pdf.multi_cell(0, 8, _latin1(line.rstrip(":")), new_x="LMARGIN", new_y="NEXT")
+            pdf.set_font("Helvetica", "", 12)
+        elif bullet:
+            pdf.set_font("Helvetica", "", 12)
+            pdf.set_x(pdf.l_margin + 4)
+            pdf.multi_cell(0, 6.5, _latin1("-  " + bullet.group(1)), new_x="LMARGIN", new_y="NEXT")
+            pdf.ln(1.5)
+        else:
+            pdf.set_font("Helvetica", "", 12)
+            pdf.multi_cell(0, 6.5, _latin1(line), new_x="LMARGIN", new_y="NEXT")
+            pdf.ln(1.5)
+    return bytes(pdf.output())

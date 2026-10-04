@@ -180,3 +180,11 @@ def test_equation_fragments_removed_from_sentences(client):
     for junk in ("n n n", "xn", ")3(4", "1 1 1", "-="):
         assert junk not in summary and junk not in pack["guide"]
     assert "harmonic series" in pack["guide"]
+
+
+def test_guide_pdf(client):
+    pack_id = create(client).json()["id"]
+    response = client.get(f"/api/packs/{pack_id}/guide.pdf")
+    assert response.status_code == 200 and response.content.startswith(b"%PDF")
+    assert "study_guide.pdf" in response.headers["content-disposition"]
+    assert client.get("/api/packs/999/guide.pdf").status_code == 404

@@ -20,7 +20,7 @@ from document_reader import extract_document_text
 from flashcard_generator import generate_flashcards
 from quiz_generator import QUESTION_COUNT, generate_quiz_questions
 from study_guide import generate_study_guide, readability
-from summary import build_pdf, summarize
+from summary import build_guide_pdf, build_pdf, summarize
 from study_storage import (
     delete_study_pack,
     get_flashcard_reviews,
@@ -232,6 +232,17 @@ def _summary_for(pack):
     if points:
         save_generated(pack["id"], "summary2", points)
     return points
+
+
+@app.get("/api/packs/{pack_id}/guide.pdf")
+def get_guide_pdf(pack_id: int):
+    pack = _pack_or_404(pack_id)
+    name = "".join(c if c.isalnum() else "_" for c in pack["topic"]).strip("_") or "study_guide"
+    return Response(
+        build_guide_pdf(pack["subject"], pack["topic"], pack["guide"]),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{name}_study_guide.pdf"'},
+    )
 
 
 @app.get("/api/packs/{pack_id}/summary")
