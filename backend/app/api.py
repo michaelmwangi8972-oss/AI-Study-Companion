@@ -9,6 +9,7 @@ from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from document_reader import extract_document_text
@@ -35,7 +36,7 @@ async def lifespan(app):
 app = FastAPI(title="AI Study Companion API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5500", "http://127.0.0.1:5500"],
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -139,3 +140,8 @@ def due_flashcards(pack_id: int):
 def review_flashcard(pack_id: int, review: ReviewRequest):
     _pack_or_404(pack_id)
     record_flashcard_review(pack_id, review.card_key, review.remembered)
+
+
+# Serve the frontend from the same server so one command runs everything.
+FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
+app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

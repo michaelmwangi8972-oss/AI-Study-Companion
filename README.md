@@ -28,15 +28,13 @@ The project is split into a backend and a frontend:
 - `backend/` - FastAPI JSON API (`backend/app/api.py`), study logic, and the local SQLite library.
 - `frontend/` - static HTML/CSS/JS, no build step. It only talks to the API.
 
-Run each in its own terminal:
+Start the app (API and frontend on one server), then open http://127.0.0.1:8000:
 
 ```powershell
-# Backend API on http://127.0.0.1:8000 (docs at /docs)
 .\.venv\Scripts\python.exe -m uvicorn api:app --app-dir backendpp --port 8000
-
-# Frontend on http://localhost:5500
-.\.venv\Scripts\python.exe -m http.server 5500 --directory frontend
 ```
+
+The API docs are at `/docs`. The frontend can also be served separately (e.g. `python -m http.server 5500 --directory frontend`); it then calls the API at port 8000.
 
 Run the tests with `.\.venv\Scripts\python.exe -m pytest backend	ests`.
 

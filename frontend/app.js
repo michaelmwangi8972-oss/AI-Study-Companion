@@ -1,5 +1,6 @@
 // The backend URL can be overridden with ?api=http://host:port
-const API = new URLSearchParams(location.search).get("api") || "http://127.0.0.1:8000/api";
+const API = new URLSearchParams(location.search).get("api") 
+  || (location.protocol === "file:" || location.port === "5500" ? "http://127.0.0.1:8000/api" : "/api");
 
 const SUBJECTS = [
   ["Mathematics", "🔢"], ["Natural sciences", "🧪"], ["Computer science and technology", "💻"],
