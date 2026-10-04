@@ -21,7 +21,9 @@ from study_storage import (
     get_flashcard_reviews,
     get_study_pack,
     initialize_library,
+    list_quiz_attempts,
     list_study_packs,
+    record_quiz_attempt,
     record_flashcard_review,
     save_study_pack,
 )
@@ -45,6 +47,11 @@ app.add_middleware(
 class ReviewRequest(BaseModel):
     card_key: str
     remembered: bool
+
+
+class QuizAttempt(BaseModel):
+    score: int
+    total: int
 
 
 def _pack_or_404(pack_id):
@@ -118,6 +125,33 @@ def make_quiz(pack_id: int):
             "to make a five-question quiz.",
         )
     return {"count": QUESTION_COUNT, "questions": questions}
+
+
+@app.post("/api/packs/{pack_id}/quiz/attempts", status_code=204)
+def save_quiz_attempt(pack_id: int, attempt: QuizAttempt):
+    _pack_or_404(pack_id)
+    if attempt.total < 1 or not 0 <= attempt.score <= attempt.total:
+        raise HTTPException(400, "Invalid quiz score.")
+    record_quiz_attempt(pack_id, attempt.score, attempt.total)
+
+
+@app.get("/api/packs/{pack_id}/progress")
+def pack_progress(pack_id: int):
+    pack = _pack_or_404(pack_id)
+    attempts = list_quiz_attempts(pack_id)
+    cards = generate_flashcards(pack["notes"])
+    reviews = get_flashcard_reviews(pack_id)
+    now = datetime.now().astimezone()
+    keys = [_card_key(card) for card in cards]
+    reviewed = [k for k in keys if k in reviews]
+    due = [k for k in keys if k not in reviews or datetime.fromisoformat(reviews[k]["due_at"]) <= now]
+    return {
+        "quiz_attempts": attempts[:5],
+        "quiz_best": max((a["score"] / a["total"] for a in attempts), default=None),
+        "cards_total": len(keys),
+        "cards_reviewed": len(reviewed),
+        "cards_due": len(due),
+    }
 
 
 @app.get("/api/packs/{pack_id}/flashcards")

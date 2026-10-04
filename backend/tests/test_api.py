@@ -56,3 +56,16 @@ def test_quiz_and_flashcard_review(client):
     client.post(f"/api/packs/{pack_id}/flashcards/review", json={"card_key": key, "remembered": True})
     remaining = client.get(f"/api/packs/{pack_id}/flashcards").json()["due"]
     assert key not in [c["review_key"] for c in remaining]
+
+
+def test_progress(client):
+    pack_id = create(client).json()["id"]
+    empty = client.get(f"/api/packs/{pack_id}/progress").json()
+    assert empty["quiz_best"] is None and empty["cards_reviewed"] == 0
+    assert client.post(f"/api/packs/{pack_id}/quiz/attempts", json={"score": 9, "total": 5}).status_code == 400
+    client.post(f"/api/packs/{pack_id}/quiz/attempts", json={"score": 4, "total": 5})
+    key = client.get(f"/api/packs/{pack_id}/flashcards").json()["due"][0]["review_key"]
+    client.post(f"/api/packs/{pack_id}/flashcards/review", json={"card_key": key, "remembered": True})
+    progress = client.get(f"/api/packs/{pack_id}/progress").json()
+    assert progress["quiz_best"] == 0.8
+    assert progress["cards_reviewed"] == 1 and progress["cards_due"] == progress["cards_total"] - 1

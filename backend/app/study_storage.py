@@ -38,6 +38,15 @@ def initialize_library():
                 FOREIGN KEY (pack_id) REFERENCES study_packs(id) ON DELETE CASCADE
             )"""
         )
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS quiz_attempts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pack_id INTEGER NOT NULL,
+                score INTEGER NOT NULL,
+                total INTEGER NOT NULL,
+                taken_at TEXT NOT NULL
+            )"""
+        )
 
 
 def save_study_pack(subject, topic, notes, guide):
@@ -107,4 +116,22 @@ def delete_study_pack(pack_id):
     with _connect() as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute("DELETE FROM flashcard_reviews WHERE pack_id = ?", (pack_id,))
+        connection.execute("DELETE FROM quiz_attempts WHERE pack_id = ?", (pack_id,))
         connection.execute("DELETE FROM study_packs WHERE id = ?", (pack_id,))
+
+
+def record_quiz_attempt(pack_id, score, total):
+    with _connect() as connection:
+        connection.execute(
+            "INSERT INTO quiz_attempts (pack_id, score, total, taken_at) VALUES (?, ?, ?, ?)",
+            (pack_id, score, total, datetime.now().astimezone().isoformat(timespec="minutes")),
+        )
+
+
+def list_quiz_attempts(pack_id):
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT score, total, taken_at FROM quiz_attempts WHERE pack_id = ? ORDER BY id DESC",
+            (pack_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]

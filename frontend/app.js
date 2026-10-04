@@ -78,6 +78,7 @@ function openPack(pack) {
   $("tab-quiz").replaceChildren(quizStart());
   $("tab-cards").replaceChildren(cardsStart());
   showTab("guide");
+  loadProgress();
   $("pack-section").scrollIntoView({ behavior: "smooth" });
 }
 
@@ -98,6 +99,17 @@ $("download").onclick = () => {
   link.click();
   URL.revokeObjectURL(link.href);
 };
+
+async function loadProgress() {
+  const box = $("progress");
+  try {
+    const p = await api(`/packs/${state.pack.id}/progress`);
+    const quiz = p.quiz_best === null
+      ? "No quizzes taken yet."
+      : `Best quiz: ${Math.round(p.quiz_best * 100)}% (${p.quiz_attempts.length} recent attempt${p.quiz_attempts.length === 1 ? "" : "s"}).`;
+    box.textContent = `📈 ${quiz} Flashcards: ${p.cards_reviewed}/${p.cards_total} studied, ${p.cards_due} due now.`;
+  } catch { box.textContent = ""; }
+}
 
 // --- Quiz -------------------------------------------------------------
 function quizStart() {
@@ -132,6 +144,10 @@ function quizForm(questions) {
     const picks = questions.map((_, i) => form.elements["q" + i].value);
     if (picks.some((p) => !p)) { result.textContent = "Choose an answer for all five questions first."; return; }
     const right = picks.filter((p, i) => p === questions[i].answer).length;
+    api(`/packs/${state.pack.id}/quiz/attempts`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ score: right, total: questions.length }),
+    }).then(loadProgress, () => {});
     result.replaceChildren(el("strong", {}, `Your score: ${right}/${questions.length}`),
       ...picks.map((p, i) => el("div", { className: p === questions[i].answer ? "ok" : "bad",
         textContent: p === questions[i].answer
@@ -173,6 +189,7 @@ function reviewCards(box, deck) {
       } catch { /* still advance; the review just won't be saved */ }
       if (ok) remembered++;
       index++;
+      loadProgress();
       show();
     };
     const buttons = el("div", { hidden: true },
