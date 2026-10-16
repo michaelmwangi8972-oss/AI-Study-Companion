@@ -225,7 +225,7 @@ function renderGuide(text) {
 
 function openPack(pack) {
   state.pack = pack;
-  editForm.hidden = true;
+  $("edit-form").hidden = true;
   state.cardSession = null;
   $("pack-section").hidden = false;
   $("pack-warning").hidden = !pack.warning;
